@@ -172,7 +172,7 @@ export interface Venta {
   cajero_nombre?: string | null;
   registrado_por?: string | null;
   items: any[];
-  tipo: 'web' | 'manual' | 'pedido_especial' | 'fuera_catalogo';
+  tipo: 'web' | 'manual' | 'pedido_especial' | 'fuera_catalogo' | 'abono';
   notas?: string | null;
   descripcion?: string | null;
   creado_en?: string;

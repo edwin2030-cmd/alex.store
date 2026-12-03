@@ -313,7 +313,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [pedidoEspecialColor, setPedidoEspecialColor] = useState('');
   const [pedidoEspecialTipoCobro, setPedidoEspecialTipoCobro] = useState<'completo' | 'abono'>('completo');
   // 'pedido_especial' = encargo al proveedor; 'fuera_catalogo' = prenda que no está en la tienda pero se entrega pronto (abono o pago)
-  const [especialTipo, setEspecialTipo] = useState<'pedido_especial' | 'fuera_catalogo'>('pedido_especial');
+  const [especialTipo, setEspecialTipo] = useState<'pedido_especial' | 'fuera_catalogo' | 'abono'>('pedido_especial');
   // Venta de Sublimación (personalizados): sus ingresos se cuentan aparte de la tienda normal
   const [especialEsSublimacion, setEspecialEsSublimacion] = useState(false);
   const [submittingVentaManual, setSubmittingVentaManual] = useState(false);
@@ -370,7 +370,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   // Filtros de fecha y período para Ventas
   const [ventasFiltroPeriodo, setVentasFiltroPeriodo] = useState<'todos' | 'hoy' | 'semana' | 'mes' | 'ano' | 'rango'>('todos');
   // Filtro por tipo: todas, solo abonos con saldo por cobrar, o solo pedidos especiales
-  const [ventasFiltroTipo, setVentasFiltroTipo] = useState<'todas' | 'abonos' | 'especiales' | 'fuera' | 'sublimacion'>('todas');
+  const [ventasFiltroTipo, setVentasFiltroTipo] = useState<'todas' | 'abonos' | 'solo_abono' | 'especiales' | 'fuera' | 'sublimacion'>('todas');
   const [ventasFechaExacta, setVentasFechaExacta] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [ventasSemanaRef, setVentasSemanaRef] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [ventasMesExacto, setVentasMesExacto] = useState<string>(() => {
@@ -1883,11 +1883,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       }
 
       const esFuera = especialTipo === 'fuera_catalogo';
+      const esAbono = especialTipo === 'abono';
+      const etiquetaTipo = esAbono ? '🤝 Abono' : esFuera ? '📦 Fuera de catálogo' : '⭐ Pedido Especial';
       const totalEspecial = Math.round(precioEspecial * cantEspecial * 100) / 100;
       let montoAbonado = totalEspecial;
       let metodoReal: string = (ventaManualMetodo === 'abono_contraentrega' || !ventaManualMetodo) ? 'efectivo' : ventaManualMetodo;
 
-      if (pedidoEspecialTipoCobro === 'abono') {
+      if (pedidoEspecialTipoCobro === 'abono' || esAbono) {
         if (ventaManualTipoAbono === 'mitad') {
           montoAbonado = Math.round((totalEspecial / 2) * 100) / 100;
         } else if (ventaManualTipoAbono === 'cero') {
@@ -1914,15 +1916,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         {
           id: `esp_${Date.now()}`,
           producto_id: `esp_${Date.now()}`,
-          nombre: esFuera ? `📦 [FUERA DE CATÁLOGO] ${nombreEspecial}` : `⭐ [PEDIDO ESPECIAL] ${nombreEspecial}`,
+          nombre: esAbono ? `🤝 [ABONO] ${nombreEspecial}` : esFuera ? `📦 [FUERA DE CATÁLOGO] ${nombreEspecial}` : `⭐ [PEDIDO ESPECIAL] ${nombreEspecial}`,
           precio: precioEspecial,
           cantidad: cantEspecial,
           subtotal: totalEspecial,
           talla: pedidoEspecialDetalle.trim() || undefined,
           color: pedidoEspecialColor.trim() || undefined,
           is_especial: true,
-          es_pedido_especial: !esFuera,
+          es_pedido_especial: !esFuera && !esAbono,
           es_fuera_catalogo: esFuera,
+          es_abono: esAbono || undefined,
           es_sublimacion: especialEsSublimacion || undefined,
         },
       ];
@@ -1930,7 +1933,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
       setSubmittingVentaManual(true);
       try {
         const descCompleta =
-          `${especialEsSublimacion ? '🎨 Sublimación · ' : ''}${esFuera ? '📦 Fuera de catálogo' : '⭐ Pedido Especial'}: ${nombreEspecial} (x${cantEspecial})` +
+          `${especialEsSublimacion ? '🎨 Sublimación · ' : ''}${etiquetaTipo}: ${nombreEspecial} (x${cantEspecial})` +
           (pedidoEspecialDetalle.trim() ? ` • Detalle/Talla: ${pedidoEspecialDetalle.trim()}` : '') +
           (pedidoEspecialColor.trim() ? ` • Color: ${pedidoEspecialColor.trim()}` : '') +
           (ventaManualNotas.trim() ? ` • Notas: ${ventaManualNotas.trim()}` : '');
@@ -1946,7 +1949,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           cajero_nombre: cajeroActual,
           registrado_por: cajeroActual,
           items: itemsEspeciales,
-          tipo: esFuera ? 'fuera_catalogo' : 'pedido_especial',
+          tipo: esAbono ? 'abono' : esFuera ? 'fuera_catalogo' : 'pedido_especial',
           descripcion: descCompleta,
           notas:
             descCompleta +
@@ -1983,14 +1986,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
             usuario_nombre: cajeroActual,
             usuario_email: currentUser?.email || '',
             rol: currentUser?.rol || 'cajero',
-            accion: 'Registró Pedido Especial',
+            accion: esAbono ? 'Registró Abono' : 'Registró Pedido Especial',
             modulo: 'ventas',
-            detalles: `Pedido Especial "${nombreEspecial}" por $${totalEspecial.toFixed(2)} (${metodoReal.toUpperCase()}) para ${ventaManualCliente.trim()} (Tel: ${ventaManualTelefono.trim() || 'N/A'})${saldoPendiente > 0 ? ` [Abonado: $${montoAbonado.toFixed(2)} | Pendiente: $${saldoPendiente.toFixed(2)}]` : ' [Pago Completo]'}. Guardado en ventas y caja.`,
+            detalles: `${etiquetaTipo} "${nombreEspecial}" por $${totalEspecial.toFixed(2)} (${metodoReal.toUpperCase()}) para ${ventaManualCliente.trim()} (Tel: ${ventaManualTelefono.trim() || 'N/A'})${saldoPendiente > 0 ? ` [Abonado: $${montoAbonado.toFixed(2)} | Pendiente: $${saldoPendiente.toFixed(2)}]` : ' [Pago Completo]'}. Guardado en ventas y caja.`,
           }).then(() => getMovimientosTrabajadores().then(setMovimientos));
 
           setUserFeedback({
             type: 'success',
-            msg: `¡Pedido Especial ${nuevaVenta.codigo} registrado con éxito! Guardado en Ventas y en Caja. ${saldoPendiente > 0 ? `(Abono: $${montoAbonado.toFixed(2)} - Saldo por cobrar: $${saldoPendiente.toFixed(2)})` : ''}`,
+            msg: `¡${etiquetaTipo} ${nuevaVenta.codigo} registrado con éxito! Guardado en Ventas y en Caja. ${saldoPendiente > 0 ? `(Abono: $${montoAbonado.toFixed(2)} - Saldo por cobrar: $${saldoPendiente.toFixed(2)})` : ''}`,
           });
           setTimeout(() => setUserFeedback(null), 4500);
         } else {
@@ -3504,11 +3507,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 const totalAbonosPendientes = ventas.filter(tieneSaldo).length;
                 const totalPedidosEspeciales = ventas.filter((v) => v.tipo === 'pedido_especial').length;
                 const totalFueraCatalogo = ventas.filter((v) => v.tipo === 'fuera_catalogo').length;
+                const totalSoloAbono = ventas.filter((v) => v.tipo === 'abono').length;
                 const totalSublimacion = ventas.filter((v) => esVentaSublimacion(v)).length;
                 const ventasFiltradasPorPeriodo = ventas.filter((v) => {
                   if (ventasFiltroTipo === 'abonos' && !tieneSaldo(v)) return false;
                   if (ventasFiltroTipo === 'especiales' && v.tipo !== 'pedido_especial') return false;
                   if (ventasFiltroTipo === 'fuera' && v.tipo !== 'fuera_catalogo') return false;
+                  if (ventasFiltroTipo === 'solo_abono' && v.tipo !== 'abono') return false;
                   if (ventasFiltroTipo === 'sublimacion' && !esVentaSublimacion(v)) return false;
                   if (searchQuery.trim()) {
                     const q = searchQuery.toLowerCase();
@@ -3713,6 +3718,50 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               : '📦 FUERA DE CATÁLOGO / ABONO'}
                           </span>
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (userRole === 'cajero' && (!sesionCaja || sesionCaja.estado !== 'abierta')) {
+                              alert('⚠️ LA CAJA ESTÁ CERRADA: Como trabajador, no puedes registrar ventas manuales mientras la caja esté cerrada. Pide al Dueño o Administrador que abra el turno de caja.');
+                              return;
+                            }
+                            setVentaManualCliente('');
+                            setVentaManualTelefono('');
+                            setVentaManualMonto('');
+                            setVentaManualMontoAbonado('');
+                            setVentaManualTipoAbono('mitad');
+                            setVentaManualProductoId('');
+                            setVentaManualNotas('');
+                            setVentaManualMetodo('efectivo');
+                            setVentaManualModo('especial');
+                            setEspecialTipo('abono');
+                            setPedidoEspecialNombre('');
+                            setPedidoEspecialPrecio('');
+                            setPedidoEspecialCantidad('1');
+                            setPedidoEspecialDetalle('');
+                            setPedidoEspecialColor('');
+                            setEspecialEsSublimacion(false);
+                            setPedidoEspecialTipoCobro('abono');
+                            setIsModalVentaManualOpen(true);
+                          }}
+                          className={`px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 cursor-pointer shadow-md active:scale-95 transition-all ${
+                            userRole === 'cajero' && (!sesionCaja || sesionCaja.estado !== 'abierta')
+                              ? 'bg-[#26221E] text-rose-300 border border-rose-800/60 hover:bg-[#2F2924]'
+                              : 'bg-amber-500 hover:bg-amber-400 text-black'
+                          }`}
+                          title={
+                            userRole === 'cajero' && (!sesionCaja || sesionCaja.estado !== 'abierta')
+                              ? 'Caja cerrada: el trabajador no puede ingresar ventas hasta que se abra el turno'
+                              : 'Registrar solo un abono: el cliente deja una parte y paga el resto al entregar'
+                          }
+                        >
+                          <Wallet className="w-4 h-4" />
+                          <span>
+                            {userRole === 'cajero' && (!sesionCaja || sesionCaja.estado !== 'abierta')
+                              ? '🔒 CAJA CERRADA'
+                              : '🤝 ABONO'}
+                          </span>
+                        </button>
                       </div>
                     </div>
 
@@ -3771,6 +3820,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                             [
                               { id: 'todas', label: 'Todo tipo' },
                               { id: 'abonos', label: `🤝 Abonos por cobrar (${totalAbonosPendientes})` },
+                              { id: 'solo_abono', label: `💰 Ventas de abono (${totalSoloAbono})` },
                               { id: 'especiales', label: `⭐ Pedidos especiales (${totalPedidosEspeciales})` },
                               { id: 'fuera', label: `📦 Fuera de catálogo (${totalFueraCatalogo})` },
                               { id: 'sublimacion', label: `🎨 Sublimación (${totalSublimacion})` },
@@ -4037,9 +4087,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         ? 'bg-purple-950/80 text-purple-300 border border-purple-800 font-extrabold'
                                         : v.tipo === 'fuera_catalogo'
                                         ? 'bg-teal-950/80 text-teal-300 border border-teal-800 font-extrabold'
+                                        : v.tipo === 'abono'
+                                        ? 'bg-amber-950/80 text-amber-300 border border-amber-800 font-extrabold'
                                         : 'bg-[#25221F] text-slate-300 border border-[#332E27]'
                                     }`}>
-                                      {v.tipo === 'pedido_especial' ? '⭐ Especial' : v.tipo === 'fuera_catalogo' ? '📦 Fuera catálogo' : v.tipo || 'web'}
+                                      {v.tipo === 'pedido_especial' ? '⭐ Especial' : v.tipo === 'fuera_catalogo' ? '📦 Fuera catálogo' : v.tipo === 'abono' ? '🤝 Abono' : v.tipo || 'web'}
                                     </span>
                                   </div>
                                   <span className="text-[10px] text-[#A69F93] font-mono">
@@ -4212,10 +4264,12 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         ? 'bg-purple-950/80 text-purple-300 border border-purple-800 font-extrabold'
                                         : v.tipo === 'fuera_catalogo'
                                         ? 'bg-teal-950/80 text-teal-300 border border-teal-800 font-extrabold'
+                                        : v.tipo === 'abono'
+                                        ? 'bg-amber-950/80 text-amber-300 border border-amber-800 font-extrabold'
                                         : 'bg-[#25221F] text-slate-300 border border-[#332E27]'
                                     }`}
                                   >
-                                    {v.tipo === 'pedido_especial' ? '⭐ Pedido Especial' : v.tipo === 'fuera_catalogo' ? '📦 Fuera de catálogo' : v.tipo || 'web'}
+                                    {v.tipo === 'pedido_especial' ? '⭐ Pedido Especial' : v.tipo === 'fuera_catalogo' ? '📦 Fuera de catálogo' : v.tipo === 'abono' ? '🤝 Abono' : v.tipo || 'web'}
                                   </span>
                                 </td>
 
@@ -4748,6 +4802,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         {v.tipo === 'fuera_catalogo' && (
                                           <span className="px-1.5 py-0.2 rounded bg-teal-950 text-teal-300 border border-teal-800 text-[9px] font-bold uppercase">
                                             📦 Fuera catálogo
+                                          </span>
+                                        )}
+                                        {v.tipo === 'abono' && (
+                                          <span className="px-1.5 py-0.2 rounded bg-amber-950 text-amber-300 border border-amber-800 text-[9px] font-bold uppercase">
+                                            🤝 Abono
                                           </span>
                                         )}
                                         <span className={`px-1.5 py-0.2 rounded border text-[9px] uppercase font-mono font-bold ${tagColor}`}>
@@ -5579,6 +5638,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     {v.tipo === 'fuera_catalogo' && (
                                       <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-teal-950/80 text-teal-300 border border-teal-800">
                                         📦 Fuera de catálogo
+                                      </span>
+                                    )}
+                                    {v.tipo === 'abono' && (
+                                      <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-amber-950/80 text-amber-300 border border-amber-800">
+                                        🤝 Abono
                                       </span>
                                     )}
                                     <span className="text-[11px] text-[#A69F93]">
@@ -8923,14 +8987,18 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <div>
                   <h3 className="font-black text-sm text-white">
                     {ventaManualModo === 'especial'
-                      ? especialTipo === 'fuera_catalogo'
+                      ? especialTipo === 'abono'
+                        ? '🤝 Registrar Abono'
+                        : especialTipo === 'fuera_catalogo'
                         ? '📦 Registrar Venta Fuera de Catálogo (Entrega pronto / Abono)'
                         : '⭐ Registrar Pedido Especial (Prenda Externa / Encargo)'
                       : 'Registrar Venta Manual (Tienda Física / Caja)'}
                   </h3>
                   <p className="text-[11px] text-[#A69F93]">
                     {ventaManualModo === 'especial'
-                      ? especialTipo === 'fuera_catalogo'
+                      ? especialTipo === 'abono'
+                        ? 'El cliente deja una parte ahora y paga el resto al entregar • Entra a Ventas y a la Caja'
+                        : especialTipo === 'fuera_catalogo'
                         ? 'Prenda que no está en el catálogo pero ya la tienes o llega pronto • Se ve aparte de los pedidos especiales'
                         : 'Encargo al proveedor que NO existe en la tienda pública • Se guarda en ventas y caja'
                       : 'Opción del panel para cobros directos de productos del catálogo'}
@@ -8945,7 +9013,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </button>
             </div>
 
-            {/* Pestañas de Selector de Modo: Catálogo Regular vs Pedido Especial */}
+            {/* Pestañas de Selector de Modo: Catálogo Regular vs Pedido Especial (no se muestran en el botón de Abono) */}
+            {!(ventaManualModo === 'especial' && especialTipo === 'abono') && (
             <div className="grid grid-cols-3 gap-1.5 p-1 bg-[#1A1816] rounded-2xl border border-[#2D2822]">
               <button
                 type="button"
@@ -8982,6 +9051,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 <span>📦 Fuera de catálogo</span>
               </button>
             </div>
+            )}
 
             <form onSubmit={handleCrearVentaManualSubmit} className="space-y-4 text-xs">
               {/* Datos del Cliente (Común para ambos modos) */}
@@ -9025,9 +9095,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                   <div className="p-3 rounded-2xl bg-purple-950/40 border border-purple-800/60 text-purple-200 text-xs flex items-start gap-2.5">
                     <Sparkles className="w-4 h-4 text-purple-400 shrink-0 mt-0.5" />
                     <div className="space-y-0.5">
-                      <strong className="text-white block font-black text-xs">{especialTipo === 'fuera_catalogo' ? 'Prenda que no está en el catálogo (entrega pronto)' : 'Encargo al proveedor (no existe en la tienda)'}</strong>
+                      <strong className="text-white block font-black text-xs">{especialTipo === 'abono' ? 'Abono: el cliente paga una parte ahora' : especialTipo === 'fuera_catalogo' ? 'Prenda que no está en el catálogo (entrega pronto)' : 'Encargo al proveedor (no existe en la tienda)'}</strong>
                       <p className="text-[11px] text-purple-200/90 leading-relaxed">
-                        {especialTipo === 'fuera_catalogo' ? 'Ej.: suéter personalizado que se entrega el 30. Queda en "📦 Fuera de catálogo", aparte de los pedidos especiales. ' : ''}Escribe el producto y su valor. Se registrará en <strong>Ventas</strong> y en la <strong>Caja activa</strong> sin alterar el inventario contado de la tienda.
+                        {especialTipo === 'abono' ? 'Escribe qué está apartando el cliente, el valor total y cuánto abona hoy. El saldo queda en "🤝 Abonos por cobrar". ' : especialTipo === 'fuera_catalogo' ? 'Ej.: suéter personalizado que se entrega el 30. Queda en "📦 Fuera de catálogo", aparte de los pedidos especiales. ' : ''}Escribe el producto y su valor. Se registrará en <strong>Ventas</strong> y en la <strong>Caja activa</strong> sin alterar el inventario contado de la tienda.
                       </p>
                     </div>
                   </div>
@@ -9128,7 +9198,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </div>
                   </div>
 
-                  {/* Decidir si es Abono o Pago Completo */}
+                  {/* Decidir si es Abono o Pago Completo (el botón de Abono siempre es abono) */}
+                  {especialTipo !== 'abono' && (
                   <div>
                     <label className="font-extrabold text-[#E6C687] block mb-1.5">
                       ¿Forma de Cobro del Pedido Especial? *
@@ -9170,6 +9241,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                       </button>
                     </div>
                   </div>
+                  )}
 
                   {/* Configuración de Abono si se eligió abono */}
                   {pedidoEspecialTipoCobro === 'abono' && (

@@ -1768,7 +1768,7 @@ export async function crearVentaManual(venta: {
   cajero_nombre?: string;
   registrado_por?: string;
   items: any[];
-  tipo?: 'web' | 'manual' | 'pedido_especial' | 'fuera_catalogo';
+  tipo?: 'web' | 'manual' | 'pedido_especial' | 'fuera_catalogo' | 'abono';
   notas?: string;
   descripcion?: string;
 }): Promise<{ success: boolean; data?: Venta; error?: string }> {
@@ -1927,7 +1927,7 @@ export async function crearVentaManual(venta: {
     } catch {}
 
     // 5. Descontar automáticamente el stock del inventario y producto por cada artículo vendido (solo productos regulares del catálogo)
-    if (venta.tipo !== 'pedido_especial' && venta.tipo !== 'fuera_catalogo' && venta.items && Array.isArray(venta.items) && venta.items.length > 0) {
+    if (venta.tipo !== 'pedido_especial' && venta.tipo !== 'fuera_catalogo' && venta.tipo !== 'abono' && venta.items && Array.isArray(venta.items) && venta.items.length > 0) {
       for (const item of venta.items) {
         if (item.is_especial || item.es_pedido_especial) continue;
         const prodId = item.producto_id || item.id;
