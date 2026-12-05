@@ -22,6 +22,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
 
   // Campos de formulario
   const [nombreTrabajador, setNombreTrabajador] = useState('');
+  const [codigoTrabajador, setCodigoTrabajador] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -49,7 +50,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
 
     const cleanEmail = email.trim().toLowerCase();
     const cleanPassword = password.trim();
-    const cleanNombre = nombreTrabajador.trim();
+    let cleanNombre = nombreTrabajador.trim();
 
     // 1. Validaciones previas
     if (!cleanEmail) {
@@ -135,6 +136,34 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
         await supabase.auth.signOut();
         setLoading(false);
         return;
+      }
+
+      // Trabajador: verificar su nombre + su código personal (tabla trabajadores).
+      // Si el dueño todavía no registró trabajadores, la función devuelve nombre null y se entra como antes.
+      if (activeTab === 'trabajador') {
+        const { data: verif, error: verifErr } = await supabase.rpc('trabajador_entrar', {
+          p_nombre: cleanNombre,
+          p_codigo: codigoTrabajador.trim(),
+        });
+        const sinFuncion = verifErr && (verifErr.code === 'PGRST202' || verifErr.code === '42883');
+        if (verifErr && !sinFuncion) {
+          await supabase.auth.signOut();
+          setErrorMsg('No se pudo verificar tu código. Intenta de nuevo.');
+          setLoading(false);
+          return;
+        }
+        const res = (verif || {}) as { ok?: boolean; nombre?: string | null; error?: string };
+        if (!sinFuncion && !res.ok) {
+          await supabase.auth.signOut();
+          borrarNombreTurno();
+          setErrorMsg(res.error || 'Código incorrecto.');
+          setLoading(false);
+          return;
+        }
+        if (res.nombre) {
+          cleanNombre = res.nombre;
+          guardarNombreTurno(cleanEmail, cleanNombre);
+        }
       }
 
       // Si es trabajador, actualizar el nombre ingresado para su turno
@@ -259,12 +288,30 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
                     autoFocus
                     value={nombreTrabajador}
                     onChange={(e) => setNombreTrabajador(e.target.value)}
-                    placeholder="Ej: Daniel Martínez / Turno Tarde"
+                    placeholder="Ej: Jason, Eunice o Elizabeth"
                     className="w-full bg-[#1C1A17] text-sm text-white placeholder-[#5A554D] pl-10 pr-4 py-3 rounded-2xl border border-emerald-500/60 focus:outline-none focus:border-emerald-400 transition-colors font-medium"
                   />
                 </div>
                 <span className="text-[10px] text-[#7A7368] block mt-1">
                   Tu nombre quedará registrado en cada pedido, venta y movimiento de inventario que realices.
+                </span>
+                <label className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 block mt-3 mb-1.5 flex items-center gap-1.5">
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>TU CÓDIGO PERSONAL:</span>
+                </label>
+                <div className="relative">
+                  <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-emerald-500/70" />
+                  <input
+                    type="password"
+                    autoComplete="off"
+                    value={codigoTrabajador}
+                    onChange={(e) => setCodigoTrabajador(e.target.value)}
+                    placeholder="El código que te dio el dueño"
+                    className="w-full bg-[#1C1A17] text-sm text-white placeholder-[#5A554D] pl-10 pr-4 py-3 rounded-2xl border border-emerald-500/60 focus:outline-none focus:border-emerald-400 transition-colors font-medium tracking-widest"
+                  />
+                </div>
+                <span className="text-[10px] text-[#7A7368] block mt-1">
+                  Cada trabajador tiene su propio código: así nadie puede vender con tu nombre.
                 </span>
               </div>
             )}

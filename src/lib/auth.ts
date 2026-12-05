@@ -20,7 +20,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, {
   dueno: {
     name: '👑 Dueño (Acceso Total)',
     badgeColor: 'bg-[#C59A4D] text-[#141312] border border-[#B3873B]',
-    sections: ['dashboard', 'pedidos', 'ventas', 'caja', 'gastos', 'movimientos', 'productos', 'categorias', 'inventario', 'clientes', 'usuarios'],
+    sections: ['dashboard', 'pedidos', 'ventas', 'caja', 'gastos', 'movimientos', 'productos', 'categorias', 'inventario', 'clientes', 'trabajadores', 'usuarios'],
     canManageUsers: true,
     canViewFinancials: true,
     canManageRoles: true,

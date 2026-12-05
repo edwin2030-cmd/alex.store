@@ -76,6 +76,7 @@ import {
   getSavedUserProfile,
 } from '../lib/auth';
 import { ModalNuevoProducto } from './ModalNuevoProducto';
+import { PanelTrabajadores, VentaTrabajador, MovimientoTrabajador as MovTrab } from './PanelTrabajadores';
 import { ModalNuevaCategoria } from './ModalNuevaCategoria';
 import { ModalNuevoUsuario } from './ModalNuevoUsuario';
 import { ModalEditarRol } from './ModalEditarRol';
@@ -156,7 +157,52 @@ export type AdminSection =
   | 'categorias'
   | 'inventario'
   | 'clientes'
+  | 'trabajadores'
   | 'usuarios';
+
+// Datos para la sección Trabajadores (ranking y actividad), leídos directo de Supabase.
+const cargarDatosTrabajadores = async (): Promise<{ ventas: VentaTrabajador[]; movimientos: MovTrab[] }> => {
+  const [rv, rm] = await Promise.all([
+    supabase
+      .from('ventas')
+      .select('id, codigo, cliente_nombre, total, creado_en, registrado_por, cajero_nombre, monto_abonado, saldo_pendiente, estado_pago, tipo, metodo_pago, descripcion')
+      .order('creado_en', { ascending: false })
+      .limit(5000),
+    supabase
+      .from('movimientos_trabajadores')
+      .select('id, usuario_nombre, accion, detalles, creado_en')
+      .order('creado_en', { ascending: false })
+      .limit(5000),
+  ]);
+  if (rv.error) throw new Error(rv.error.message);
+  const ventas: VentaTrabajador[] = (rv.data || []).map((v: any) => {
+    const total = Number(v.total) || 0;
+    const esAbono =
+      v.tipo === 'abono' ||
+      String(v.metodo_pago || '').includes('abono') ||
+      (Number(v.saldo_pendiente) || 0) > 0 ||
+      (v.monto_abonado !== null && v.monto_abonado !== undefined && Number(v.monto_abonado) < total);
+    return {
+      id: String(v.id),
+      fecha: v.creado_en,
+      vendedor: v.registrado_por || v.cajero_nombre || '',
+      total,
+      cobrado: esAbono ? Number(v.monto_abonado) || 0 : total,
+      cliente: v.cliente_nombre || '',
+      codigo: v.codigo,
+      esAbono,
+      detalle: v.descripcion || '',
+    };
+  });
+  const movimientos: MovTrab[] = (rm.data || []).map((m: any) => ({
+    id: String(m.id),
+    fecha: m.creado_en,
+    usuario: m.usuario_nombre || '',
+    accion: m.accion || '',
+    detalle: m.detalles || '',
+  }));
+  return { ventas, movimientos };
+};
 
 const getProductThumbnailUrl = (item?: { imagen_url?: string | null; imagenes?: string[] | null } | null): string | null => {
   if (!item) return null;
@@ -2396,6 +2442,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     { id: 'categorias' as const, label: 'CATEGORÍAS', icon: Layers, badge: 0 },
     { id: 'inventario' as const, label: 'INVENTARIO', icon: Boxes, badge: stockBajoCount + agotadosCount },
     { id: 'clientes' as const, label: 'DIRECTORIO DE CLIENTES', icon: Users, badge: 0 },
+    { id: 'trabajadores' as const, label: 'TRABAJADORES', icon: UserCheck, badge: 0 },
     { id: 'usuarios' as const, label: 'USUARIOS & ROLES', icon: Shield, badge: 0 },
   ];
 
@@ -2817,6 +2864,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               {activeSection === 'categorias' && 'Gestión de Categorías'}
               {activeSection === 'inventario' && 'Control de Inventario'}
               {activeSection === 'clientes' && 'Directorio de Clientes'}
+              {activeSection === 'trabajadores' && 'Trabajadores: ranking y actividad'}
               {activeSection === 'usuarios' && 'Gestión de Usuarios, Roles & Permisos'}
             </h1>
             <p className="text-xs text-[#A69F93] mt-0.5 hidden sm:block">
@@ -2830,6 +2878,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               {activeSection === 'categorias' && 'Crea y edita categorías en public.categorias'}
               {activeSection === 'inventario' && 'Monitorea existencias, alertas de stock mínimo y reposición en public.inventario'}
               {activeSection === 'clientes' && 'Directorio consolidado de clientes, pedidos acumulados y contacto directo'}
+              {activeSection === 'trabajadores' && 'Quién vendió más o menos, qué hizo cada trabajador y su código personal'}
               {activeSection === 'usuarios' && 'Administración de cuentas de Dueño, Administradores y Cajeros con seguridad RLS'}
             </p>
           </div>
@@ -6068,6 +6117,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           {/* ======================================================== */}
           {/* REGISTRO DE MOVIMIENTOS & AUDITORÍA DE TRABAJADORES */}
           {/* ======================================================== */}
+          {activeSection === 'trabajadores' && userRole === 'dueno' && (
+            <PanelTrabajadores cargar={cargarDatosTrabajadores} />
+          )}
+
           {activeSection === 'movimientos' && (
             <div className="space-y-6 animate-fade-in">
               {/* Header card */}
