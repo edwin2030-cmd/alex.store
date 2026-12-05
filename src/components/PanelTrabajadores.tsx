@@ -104,6 +104,8 @@ export const PanelTrabajadores: React.FC<Props> = ({ cargar }) => {
   const [nuevoCodigo, setNuevoCodigo] = useState('');
   const [editandoCodigo, setEditandoCodigo] = useState<string | null>(null);
   const [codigoEditado, setCodigoEditado] = useState('');
+  const [editandoNombre, setEditandoNombre] = useState<string | null>(null);
+  const [nombreEditado, setNombreEditado] = useState('');
   const [guardando, setGuardando] = useState(false);
 
   const recargar = async () => {
@@ -157,6 +159,28 @@ export const PanelTrabajadores: React.FC<Props> = ({ cargar }) => {
     }
     await recargar();
     return true;
+  };
+
+  const eliminar = async (t: Trabajador) => {
+    const ok = window.confirm(
+      `¿Eliminar a ${t.nombre}?
+
+Ya no podrá entrar al panel. Sus ventas viejas se quedan guardadas, pero ya no saldrá en el ranking.
+
+Si solo quieres que no entre (y seguir viendo lo que vendió), usa "Desactivar".`
+    );
+    if (!ok) return;
+    setGuardando(true);
+    setError(null);
+    const { error: err } = await supabase.rpc('trabajador_eliminar', { p_id: t.id });
+    setGuardando(false);
+    if (err) {
+      setError(err.message);
+      return;
+    }
+    if (elegido === t.id) setElegido(null);
+    await recargar();
+    mostrarAviso(`${t.nombre} eliminado.`);
   };
 
   const desde = inicioPeriodo(periodo);
@@ -398,6 +422,7 @@ export const PanelTrabajadores: React.FC<Props> = ({ cargar }) => {
         <p className="text-xs text-[#8C8375] mb-4">
           Cada trabajador entra con la cuenta de trabajador + su nombre + <strong>su código personal</strong>. El código se
           guarda cifrado: nadie lo puede ver, solo cambiarlo aquí. Tras 5 códigos incorrectos se bloquea 10 minutos.
+          Los trabajadores <strong>solo pueden entrar con la caja abierta</strong>, y si cierras la caja se les cierra la sesión.
         </p>
 
         <div className="space-y-2 mb-5">
@@ -424,6 +449,17 @@ export const PanelTrabajadores: React.FC<Props> = ({ cargar }) => {
                   <button
                     type="button"
                     disabled={guardando}
+                    onClick={() => {
+                      setEditandoNombre(editandoNombre === t.id ? null : t.id);
+                      setNombreEditado(t.nombre);
+                    }}
+                    className="rounded-lg border border-[#2D2822] px-2.5 py-1 text-[11px] font-bold text-[#A69F93] hover:bg-[#1C1A17]"
+                  >
+                    ✏️ Cambiar nombre
+                  </button>
+                  <button
+                    type="button"
+                    disabled={guardando}
                     onClick={async () => {
                       if (await guardar(t.id, t.nombre, null, !t.activo))
                         mostrarAviso(`${t.nombre} ${t.activo ? 'desactivado: ya no puede entrar' : 'activado'}.`);
@@ -436,8 +472,48 @@ export const PanelTrabajadores: React.FC<Props> = ({ cargar }) => {
                   >
                     {t.activo ? 'Desactivar' : 'Activar'}
                   </button>
+                  <button
+                    type="button"
+                    disabled={guardando}
+                    onClick={() => eliminar(t)}
+                    className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 text-[11px] font-bold text-rose-300 hover:bg-rose-500/20"
+                  >
+                    🗑️ Eliminar
+                  </button>
                 </div>
               </div>
+              {editandoNombre === t.id && (
+                <form
+                  className="mt-2.5 flex flex-col sm:flex-row gap-2"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const n = nombreEditado.trim();
+                    if (n.length < 2) {
+                      setError('Escribe el nombre del trabajador.');
+                      return;
+                    }
+                    if (await guardar(t.id, n, null, t.activo)) {
+                      setEditandoNombre(null);
+                      mostrarAviso(`Nombre cambiado a ${n}. Desde ahora entra con ese nombre.`);
+                    }
+                  }}
+                >
+                  <input
+                    type="text"
+                    value={nombreEditado}
+                    onChange={(e) => setNombreEditado(e.target.value)}
+                    placeholder="Nombre nuevo"
+                    className={input}
+                  />
+                  <button
+                    type="submit"
+                    disabled={guardando}
+                    className="rounded-xl bg-[#C59A4D] px-4 py-2.5 text-xs font-black uppercase text-[#141312] hover:brightness-110 disabled:opacity-60"
+                  >
+                    Guardar
+                  </button>
+                </form>
+              )}
               {editandoCodigo === t.id && (
                 <form
                   className="mt-2.5 flex flex-col sm:flex-row gap-2"

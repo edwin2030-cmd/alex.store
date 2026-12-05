@@ -251,6 +251,28 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const savedActiveRole = (typeof localStorage !== 'undefined' ? localStorage.getItem('alexstore_active_role') : null) as UserRole | null;
   const userRole: UserRole = activeUser?.rol || savedActiveRole || 'dueno';
 
+  // Trabajador: si el dueño cierra la caja, se le cierra la sesión (se revisa cada 30 s).
+  useEffect(() => {
+    if (userRole !== 'cajero') return;
+    let vigente = true;
+    const revisar = async () => {
+      const { data, error } = await supabase.rpc('caja_abierta');
+      if (!vigente || error) return; // si la función aún no existe, no se saca a nadie
+      if (data === false) {
+        vigente = false;
+        window.alert('La caja se cerró. Tu turno terminó y se cerrará tu sesión.');
+        onLogout();
+      }
+    };
+    revisar();
+    const id = setInterval(revisar, 30000);
+    return () => {
+      vigente = false;
+      clearInterval(id);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userRole === 'cajero']);
+
   // El cajero empieza directamente en 'pedidos', el administrador y dueño en 'dashboard'
   const [activeSection, setActiveSection] = useState<AdminSection>(() => {
     return userRole === 'cajero' ? 'pedidos' : 'dashboard';
