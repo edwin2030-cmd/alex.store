@@ -76,7 +76,7 @@ import {
   getSavedUserProfile,
 } from '../lib/auth';
 import { ModalNuevoProducto } from './ModalNuevoProducto';
-import { PanelTrabajadores, VentaTrabajador, MovimientoTrabajador as MovTrab } from './PanelTrabajadores';
+import { PanelTrabajadores, MiDia, VentaTrabajador, MovimientoTrabajador as MovTrab } from './PanelTrabajadores';
 import { ModalNuevaCategoria } from './ModalNuevaCategoria';
 import { ModalNuevoUsuario } from './ModalNuevoUsuario';
 import { ModalEditarRol } from './ModalEditarRol';
@@ -158,6 +158,7 @@ export type AdminSection =
   | 'inventario'
   | 'clientes'
   | 'trabajadores'
+  | 'midia'
   | 'usuarios';
 
 // Datos para la sección Trabajadores (ranking y actividad), leídos directo de Supabase.
@@ -165,7 +166,7 @@ const cargarDatosTrabajadores = async (): Promise<{ ventas: VentaTrabajador[]; m
   const [rv, rm] = await Promise.all([
     supabase
       .from('ventas')
-      .select('id, codigo, cliente_nombre, total, creado_en, registrado_por, cajero_nombre, monto_abonado, saldo_pendiente, estado_pago, tipo, metodo_pago, descripcion')
+      .select('id, codigo, cliente_nombre, total, creado_en, registrado_por, cajero_nombre, monto_abonado, saldo_pendiente, estado_pago, tipo, metodo_pago, descripcion, items')
       .order('creado_en', { ascending: false })
       .limit(5000),
     supabase
@@ -192,6 +193,14 @@ const cargarDatosTrabajadores = async (): Promise<{ ventas: VentaTrabajador[]; m
       codigo: v.codigo,
       esAbono,
       detalle: v.descripcion || '',
+      metodo: v.metodo_pago || '',
+      saldo: Number(v.saldo_pendiente) || 0,
+      items: (Array.isArray(v.items) ? v.items : []).map((it: any) => ({
+        nombre: String(it?.nombre || it?.producto_nombre || 'Artículo'),
+        cantidad: Number(it?.cantidad) || 1,
+        precio: Number(it?.precio ?? it?.precio_unitario) || 0,
+        extra: it?.variante_titulo || (it?.talla ? `Talla ${it.talla}` : '') || (it?.color ? String(it.color) : ''),
+      })),
     };
   });
   const movimientos: MovTrab[] = (rm.data || []).map((m: any) => ({
@@ -250,28 +259,6 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   };
   const savedActiveRole = (typeof localStorage !== 'undefined' ? localStorage.getItem('alexstore_active_role') : null) as UserRole | null;
   const userRole: UserRole = activeUser?.rol || savedActiveRole || 'dueno';
-
-  // Trabajador: si el dueño cierra la caja, se le cierra la sesión (se revisa cada 30 s).
-  useEffect(() => {
-    if (userRole !== 'cajero') return;
-    let vigente = true;
-    const revisar = async () => {
-      const { data, error } = await supabase.rpc('caja_abierta');
-      if (!vigente || error) return; // si la función aún no existe, no se saca a nadie
-      if (data === false) {
-        vigente = false;
-        window.alert('La caja se cerró. Tu turno terminó y se cerrará tu sesión.');
-        onLogout();
-      }
-    };
-    revisar();
-    const id = setInterval(revisar, 30000);
-    return () => {
-      vigente = false;
-      clearInterval(id);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userRole === 'cajero']);
 
   // El cajero empieza directamente en 'pedidos', el administrador y dueño en 'dashboard'
   const [activeSection, setActiveSection] = useState<AdminSection>(() => {
@@ -2292,11 +2279,25 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   };
 
   const handleLiquidarVenta = async (idOrCodigo: string) => {
+    if (userRole === 'cajero' && (!sesionCaja || sesionCaja.estado !== 'abierta')) {
+      alert('⚠️ LA CAJA ESTÁ CERRADA: Como trabajador, no puedes cobrar abonos mientras la caja esté cerrada. Pide al Dueño o Administrador que abra el turno de caja.');
+      return;
+    }
     if (!confirm('¿Confirmas que el cliente ya recibió el producto y terminó de pagar el saldo pendiente?')) return;
     setLiquidandoVentaId(idOrCodigo);
     try {
+      const ventaAntes = ventas.find((v) => v.id === idOrCodigo || v.codigo === idOrCodigo);
       const res = await liquidarSaldoVenta(idOrCodigo, quienRegistra('Caja'));
       if (res.success && res.data) {
+        registrarMovimiento({
+          usuario_id: currentUser?.id,
+          usuario_nombre: quienRegistra('Caja'),
+          usuario_email: currentUser?.email || '',
+          rol: currentUser?.rol || 'cajero',
+          accion: 'Cobró Saldo de Abono',
+          modulo: 'ventas',
+          detalles: `Venta #${ventaAntes?.codigo || idOrCodigo} · ${ventaAntes?.cliente_nombre || 'Cliente'} · cobró $${(Number(ventaAntes?.saldo_pendiente) || 0).toFixed(2)} (total $${(Number(ventaAntes?.total) || 0).toFixed(2)})`,
+        }).catch(() => {});
         setVentas((prev) => prev.map((v) => (v.id === idOrCodigo || v.codigo === idOrCodigo ? res.data! : v)));
         setUserFeedback({
           type: 'success',
@@ -2465,6 +2466,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     { id: 'inventario' as const, label: 'INVENTARIO', icon: Boxes, badge: stockBajoCount + agotadosCount },
     { id: 'clientes' as const, label: 'DIRECTORIO DE CLIENTES', icon: Users, badge: 0 },
     { id: 'trabajadores' as const, label: 'TRABAJADORES', icon: UserCheck, badge: 0 },
+    { id: 'midia' as const, label: 'MI DÍA', icon: UserCheck, badge: 0 },
     { id: 'usuarios' as const, label: 'USUARIOS & ROLES', icon: Shield, badge: 0 },
   ];
 
@@ -2887,6 +2889,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               {activeSection === 'inventario' && 'Control de Inventario'}
               {activeSection === 'clientes' && 'Directorio de Clientes'}
               {activeSection === 'trabajadores' && 'Trabajadores: ranking y actividad'}
+              {activeSection === 'midia' && 'Mi día'}
               {activeSection === 'usuarios' && 'Gestión de Usuarios, Roles & Permisos'}
             </h1>
             <p className="text-xs text-[#A69F93] mt-0.5 hidden sm:block">
@@ -2901,6 +2904,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               {activeSection === 'inventario' && 'Monitorea existencias, alertas de stock mínimo y reposición en public.inventario'}
               {activeSection === 'clientes' && 'Directorio consolidado de clientes, pedidos acumulados y contacto directo'}
               {activeSection === 'trabajadores' && 'Quién vendió más o menos, qué hizo cada trabajador y su código personal'}
+              {activeSection === 'midia' && 'Tus ventas, abonos y lo que hiciste cada día (solo lo tuyo)'}
               {activeSection === 'usuarios' && 'Administración de cuentas de Dueño, Administradores y Cajeros con seguridad RLS'}
             </p>
           </div>
@@ -6141,6 +6145,9 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           {/* ======================================================== */}
           {activeSection === 'trabajadores' && userRole === 'dueno' && (
             <PanelTrabajadores cargar={cargarDatosTrabajadores} />
+          )}
+          {activeSection === 'midia' && userRole === 'cajero' && (
+            <MiDia nombre={quienRegistra('Trabajador')} cargar={cargarDatosTrabajadores} />
           )}
 
           {activeSection === 'movimientos' && (

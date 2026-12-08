@@ -36,7 +36,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, {
   cajero: {
     name: '💼 Trabajador / Cajero',
     badgeColor: 'bg-emerald-600 text-white border border-emerald-500',
-    sections: ['pedidos', 'ventas', 'productos', 'inventario', 'clientes', 'categorias'],
+    sections: ['pedidos', 'ventas', 'midia', 'productos', 'inventario', 'clientes', 'categorias'],
     canManageUsers: false,
     canViewFinancials: false,
     canManageRoles: false,

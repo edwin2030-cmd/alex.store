@@ -18,6 +18,9 @@ export interface VentaTrabajador {
   codigo?: string | null;
   esAbono: boolean;
   detalle?: string;
+  metodo?: string;
+  saldo?: number;
+  items?: { nombre: string; cantidad: number; precio: number; extra?: string }[];
 }
 
 export interface MovimientoTrabajador {
@@ -97,7 +100,6 @@ export const PanelTrabajadores: React.FC<Props> = ({ cargar }) => {
   const [aviso, setAviso] = useState<string | null>(null);
   const [periodo, setPeriodo] = useState<Periodo>('mes');
   const [elegido, setElegido] = useState<string | null>(null);
-  const [verTodo, setVerTodo] = useState(false);
 
   // Formulario
   const [nuevoNombre, setNuevoNombre] = useState('');
@@ -207,32 +209,6 @@ Si solo quieres que no entre (y seguir viendo lo que vendió), usa "Desactivar".
   const maxTotal = Math.max(1, ...ranking.map((r) => r.total));
   const actual = trabajadores.find((t) => t.id === elegido) || ranking[0]?.trabajador || null;
 
-  const actividad = useMemo(() => {
-    if (!actual) return [];
-    const vs = ventas
-      .filter((v) => enPeriodo(v.fecha) && esDe(v.vendedor, actual.nombre))
-      .map((v) => ({
-        id: 'v' + v.id,
-        fecha: v.fecha,
-        tipo: 'venta' as const,
-        titulo: `${v.esAbono ? '🤝 Abono' : '🛒 Venta'} ${v.codigo ? '#' + v.codigo + ' ' : ''}· ${v.cliente || 'Cliente'}`,
-        detalle: v.detalle || '',
-        monto: v.total,
-      }));
-    const ms = movimientos
-      .filter((m) => enPeriodo(m.fecha) && esDe(m.usuario, actual.nombre))
-      .map((m) => ({
-        id: 'm' + m.id,
-        fecha: m.fecha,
-        tipo: 'mov' as const,
-        titulo: m.accion,
-        detalle: m.detalle || '',
-        monto: null as number | null,
-      }));
-    return [...vs, ...ms].sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actual, ventas, movimientos, periodo]);
-
   const periodos: [Periodo, string][] = [
     ['hoy', 'Hoy'],
     ['semana', 'Semana'],
@@ -296,10 +272,7 @@ Si solo quieres que no entre (y seguir viendo lo que vendió), usa "Desactivar".
                 <button
                   key={r.trabajador.id}
                   type="button"
-                  onClick={() => {
-                    setElegido(r.trabajador.id);
-                    setVerTodo(false);
-                  }}
+                  onClick={() => setElegido(r.trabajador.id)}
                   className={`w-full text-left rounded-2xl border p-3.5 transition-colors ${
                     actual?.id === r.trabajador.id
                       ? 'border-[#C59A4D] bg-[#C59A4D]/10'
@@ -357,22 +330,17 @@ Si solo quieres que no entre (y seguir viendo lo que vendió), usa "Desactivar".
         )}
       </div>
 
-      {/* ===== Lo que hizo cada trabajador ===== */}
+      {/* ===== Lo que hizo cada trabajador, día por día ===== */}
       {actual && (
         <div className={tarjeta}>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
               <h3 className="text-lg font-black text-white">📋 Lo que hizo {actual.nombre}</h3>
-              <p className="text-xs text-[#8C8375]">
-                Sus ventas, abonos, entradas al panel y cambios ({periodos.find((p) => p[0] === periodo)?.[1].toLowerCase()}).
-              </p>
+              <p className="text-xs text-[#8C8375]">Elige el día: sus ventas, abonos y todo lo demás que hizo ese día.</p>
             </div>
             <select
               value={actual.id}
-              onChange={(e) => {
-                setElegido(e.target.value);
-                setVerTodo(false);
-              }}
+              onChange={(e) => setElegido(e.target.value)}
               className="rounded-xl border border-[#2D2822] bg-[#1C1A17] px-3 py-2 text-sm font-bold text-white focus:outline-none focus:border-[#C59A4D]"
             >
               {trabajadores.map((t) => (
@@ -382,37 +350,7 @@ Si solo quieres que no entre (y seguir viendo lo que vendió), usa "Desactivar".
               ))}
             </select>
           </div>
-
-          {actividad.length === 0 ? (
-            <p className="text-sm text-[#8C8375]">No hay actividad de {actual.nombre} en este período.</p>
-          ) : (
-            <div className="space-y-2">
-              {(verTodo ? actividad : actividad.slice(0, 40)).map((a) => (
-                <div
-                  key={a.id}
-                  className="flex items-start justify-between gap-3 rounded-2xl border border-[#26221E] bg-black/20 px-3.5 py-2.5"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-white">{a.titulo}</div>
-                    {a.detalle && <div className="text-[11px] text-[#8C8375] break-words line-clamp-2">{a.detalle}</div>}
-                    <div className="text-[10px] text-[#6E685F] mt-0.5">{fechaCorta(a.fecha)}</div>
-                  </div>
-                  {a.monto !== null && (
-                    <span className="font-mono text-sm font-black text-[#C59A4D] shrink-0">{dinero(a.monto)}</span>
-                  )}
-                </div>
-              ))}
-              {!verTodo && actividad.length > 40 && (
-                <button
-                  type="button"
-                  onClick={() => setVerTodo(true)}
-                  className="w-full rounded-xl border border-[#2D2822] py-2 text-xs font-bold text-[#C59A4D] hover:bg-[#1C1A17]"
-                >
-                  Ver todo ({actividad.length})
-                </button>
-              )}
-            </div>
-          )}
+          <DiaTrabajador nombre={actual.nombre} ventas={ventas} movimientos={movimientos} />
         </div>
       )}
 
@@ -422,7 +360,8 @@ Si solo quieres que no entre (y seguir viendo lo que vendió), usa "Desactivar".
         <p className="text-xs text-[#8C8375] mb-4">
           Cada trabajador entra con la cuenta de trabajador + su nombre + <strong>su código personal</strong>. El código se
           guarda cifrado: nadie lo puede ver, solo cambiarlo aquí. Tras 5 códigos incorrectos se bloquea 10 minutos.
-          Los trabajadores <strong>solo pueden entrar con la caja abierta</strong>, y si cierras la caja se les cierra la sesión.
+          Pueden entrar aunque la caja esté cerrada, pero <strong>no pueden registrar ventas, abonos ni cobros</strong> hasta que abras la caja.
+          Cada trabajador ve <strong>solo lo suyo</strong> en su sección <strong>Mi día</strong>.
         </p>
 
         <div className="space-y-2 mb-5">
@@ -594,6 +533,298 @@ Si solo quieres que no entre (y seguir viendo lo que vendió), usa "Desactivar".
             + Agregar
           </button>
         </form>
+      </div>
+    </div>
+  );
+};
+
+// ============================================================================
+// Día de un trabajador: qué ventas hizo ese día (con lo que vendió), qué abonos
+// registró o cobró y todo lo demás. Lo usa el dueño (eligiendo trabajador) y el
+// propio trabajador en "Mi día" (solo ve lo suyo).
+// ============================================================================
+
+const ACCIONES_COBRO = /cobr[oó] saldo/i;
+const ACCIONES_REPETIDAS = /registr[oó] venta manual/i; // ya sale en la lista de ventas
+
+const moverDia = (dia: string, n: number) => {
+  const d = new Date(dia + 'T12:00:00');
+  d.setDate(d.getDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+const horaPanama = (f: string) =>
+  new Date(f).toLocaleTimeString('es-PA', { timeZone: 'America/Panama', hour: '2-digit', minute: '2-digit' });
+
+const nombreDia = (dia: string) => {
+  const hoy = diaPanama(new Date());
+  if (dia === hoy) return 'Hoy';
+  if (dia === moverDia(hoy, -1)) return 'Ayer';
+  return new Date(dia + 'T12:00:00').toLocaleDateString('es-PA', { weekday: 'long', day: 'numeric', month: 'long' });
+};
+
+const VentaDelDia: React.FC<{ v: VentaTrabajador }> = ({ v }) => (
+  <div className="rounded-2xl border border-[#26221E] bg-black/20 px-3.5 py-3">
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <div className="text-sm font-bold text-white">
+          {v.esAbono ? '🤝' : '🛒'} {v.codigo ? '#' + v.codigo + ' · ' : ''}
+          {v.cliente || 'Cliente'}
+        </div>
+        <div className="text-[11px] text-[#8C8375]">
+          {horaPanama(v.fecha)}
+          {v.metodo ? ' · ' + v.metodo : ''}
+        </div>
+      </div>
+      <div className="text-right shrink-0">
+        <div className="font-mono text-sm font-black text-[#C59A4D]">{dinero(v.total)}</div>
+        {v.esAbono && (
+          <div className="text-[10px] font-bold text-amber-300">
+            abonó {dinero(v.cobrado)}
+            {(v.saldo || 0) > 0 ? ` · debe ${dinero(v.saldo || 0)}` : ' · pagado'}
+          </div>
+        )}
+      </div>
+    </div>
+    {v.items && v.items.length > 0 ? (
+      <ul className="mt-2 space-y-0.5 border-t border-[#26221E] pt-2">
+        {v.items.map((it, i) => (
+          <li key={i} className="flex justify-between gap-2 text-[12px] text-[#CFC6B8]">
+            <span className="min-w-0 break-words">
+              {it.cantidad}× {it.nombre}
+              {it.extra ? <span className="text-[#8C8375]"> ({it.extra})</span> : null}
+            </span>
+            <span className="font-mono text-[#8C8375] shrink-0">{dinero(it.precio * it.cantidad)}</span>
+          </li>
+        ))}
+      </ul>
+    ) : v.detalle ? (
+      <p className="mt-2 border-t border-[#26221E] pt-2 text-[12px] text-[#CFC6B8] break-words">{v.detalle}</p>
+    ) : null}
+  </div>
+);
+
+export const DiaTrabajador: React.FC<{
+  nombre: string;
+  ventas: VentaTrabajador[];
+  movimientos: MovimientoTrabajador[];
+}> = ({ nombre, ventas, movimientos }) => {
+  const hoy = diaPanama(new Date());
+  const [dia, setDia] = useState(hoy);
+
+  const suyas = useMemo(() => ventas.filter((v) => esDe(v.vendedor, nombre)), [ventas, nombre]);
+  const susMovs = useMemo(() => movimientos.filter((m) => esDe(m.usuario, nombre)), [movimientos, nombre]);
+
+  // Últimos días en que hizo algo (para saltar rápido)
+  const diasConActividad = useMemo(() => {
+    const cuenta = new Map<string, number>();
+    suyas.forEach((v) => {
+      const d = diaPanama(v.fecha);
+      cuenta.set(d, (cuenta.get(d) || 0) + 1);
+    });
+    susMovs.forEach((m) => {
+      const d = diaPanama(m.fecha);
+      if (!cuenta.has(d)) cuenta.set(d, 0);
+    });
+    return [...cuenta.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 10);
+  }, [suyas, susMovs]);
+
+  const ventasDia = suyas
+    .filter((v) => diaPanama(v.fecha) === dia)
+    .sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
+  const normales = ventasDia.filter((v) => !v.esAbono);
+  const abonos = ventasDia.filter((v) => v.esAbono);
+  const movsDia = susMovs
+    .filter((m) => diaPanama(m.fecha) === dia)
+    .sort((a, b) => new Date(b.fecha).getTime() - new Date(a.fecha).getTime());
+  const cobros = movsDia.filter((m) => ACCIONES_COBRO.test(m.accion));
+  const otros = movsDia.filter((m) => !ACCIONES_COBRO.test(m.accion) && !ACCIONES_REPETIDAS.test(m.accion));
+
+  const total = ventasDia.reduce((a, v) => a + v.total, 0);
+  const cobrado = ventasDia.reduce((a, v) => a + v.cobrado, 0);
+  const prendas = ventasDia.reduce((a, v) => a + (v.items || []).reduce((s, it) => s + (it.cantidad || 0), 0), 0);
+
+  const boton =
+    'rounded-xl border border-[#2D2822] bg-[#1C1A17] px-3 py-2 text-sm font-black text-[#C59A4D] hover:bg-[#26221E] disabled:opacity-40';
+  const titulo = 'text-[11px] font-black uppercase tracking-wider text-[#8C8375] mb-2';
+
+  return (
+    <div className="space-y-4">
+      {/* Elegir día */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={boton} onClick={() => setDia(moverDia(dia, -1))} aria-label="Día anterior">
+          ◀
+        </button>
+        <input
+          type="date"
+          value={dia}
+          max={hoy}
+          onChange={(e) => e.target.value && setDia(e.target.value)}
+          className="rounded-xl border border-[#2D2822] bg-[#1C1A17] px-3 py-2 text-sm font-bold text-white focus:outline-none focus:border-[#C59A4D] [color-scheme:dark]"
+        />
+        <button
+          type="button"
+          className={boton}
+          disabled={dia >= hoy}
+          onClick={() => setDia(moverDia(dia, 1))}
+          aria-label="Día siguiente"
+        >
+          ▶
+        </button>
+        {dia !== hoy && (
+          <button type="button" className={boton} onClick={() => setDia(hoy)}>
+            Hoy
+          </button>
+        )}
+        <span className="text-sm font-black capitalize text-white">{nombreDia(dia)}</span>
+      </div>
+
+      {diasConActividad.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          <span className="self-center text-[10px] font-bold uppercase text-[#6E685F]">Días con actividad:</span>
+          {diasConActividad.map(([d, n]) => (
+            <button
+              key={d}
+              type="button"
+              onClick={() => setDia(d)}
+              className={`rounded-full border px-2.5 py-1 text-[11px] font-bold ${
+                d === dia
+                  ? 'border-[#C59A4D] bg-[#C59A4D] text-[#141312]'
+                  : 'border-[#2D2822] text-[#A69F93] hover:text-white'
+              }`}
+            >
+              {new Date(d + 'T12:00:00').toLocaleDateString('es-PA', { day: 'numeric', month: 'short' })}
+              {n > 0 ? ` · ${n}` : ''}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Resumen del día */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {[
+          ['Ventas', String(normales.length)],
+          ['Abonos', String(abonos.length + cobros.length)],
+          ['Vendido', dinero(total)],
+          ['Cobrado', dinero(cobrado)],
+        ].map(([k, val]) => (
+          <div key={k} className="rounded-2xl border border-[#26221E] bg-black/30 px-3 py-2.5">
+            <div className="text-[10px] font-black uppercase tracking-wider text-[#8C8375]">{k}</div>
+            <div className="font-mono text-lg font-black text-white">{val}</div>
+          </div>
+        ))}
+      </div>
+      {prendas > 0 && <p className="text-[11px] text-[#8C8375]">{prendas} artículo{prendas === 1 ? '' : 's'} vendido{prendas === 1 ? '' : 's'} este día.</p>}
+
+      {ventasDia.length === 0 && movsDia.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-[#2D2822] px-4 py-6 text-center text-sm text-[#8C8375]">
+          {nombre} no registró nada este día.
+        </p>
+      ) : (
+        <>
+          <div>
+            <h4 className={titulo}>🛒 Ventas ({normales.length})</h4>
+            {normales.length === 0 ? (
+              <p className="text-xs text-[#6E685F]">Sin ventas este día.</p>
+            ) : (
+              <div className="space-y-2">
+                {normales.map((v) => (
+                  <VentaDelDia key={v.id} v={v} />
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <h4 className={titulo}>🤝 Abonos ({abonos.length + cobros.length})</h4>
+            {abonos.length === 0 && cobros.length === 0 ? (
+              <p className="text-xs text-[#6E685F]">Sin abonos este día.</p>
+            ) : (
+              <div className="space-y-2">
+                {abonos.map((v) => (
+                  <VentaDelDia key={v.id} v={v} />
+                ))}
+                {cobros.map((m) => (
+                  <div key={m.id} className="rounded-2xl border border-amber-500/30 bg-amber-500/5 px-3.5 py-2.5">
+                    <div className="text-sm font-bold text-amber-200">💵 {m.accion}</div>
+                    {m.detalle && <div className="text-[12px] text-[#CFC6B8] break-words">{m.detalle}</div>}
+                    <div className="text-[10px] text-[#6E685F] mt-0.5">{horaPanama(m.fecha)}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {otros.length > 0 && (
+            <div>
+              <h4 className={titulo}>📋 Otras cosas que hizo ({otros.length})</h4>
+              <div className="space-y-1.5">
+                {otros.map((m) => (
+                  <div key={m.id} className="rounded-xl border border-[#26221E] bg-black/20 px-3 py-2">
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[13px] font-bold text-white">{m.accion}</span>
+                      <span className="text-[10px] text-[#6E685F] shrink-0">{horaPanama(m.fecha)}</span>
+                    </div>
+                    {m.detalle && <div className="text-[11px] text-[#8C8375] break-words line-clamp-2">{m.detalle}</div>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+};
+
+// "Mi día": el trabajador ve SOLO lo que él registró.
+export const MiDia: React.FC<{
+  nombre: string;
+  cargar: () => Promise<{ ventas: VentaTrabajador[]; movimientos: MovimientoTrabajador[] }>;
+}> = ({ nombre, cargar }) => {
+  const [datos, setDatos] = useState<{ ventas: VentaTrabajador[]; movimientos: MovimientoTrabajador[] } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const recargar = () => {
+    setError(null);
+    cargar()
+      .then((d) =>
+        setDatos({
+          ventas: d.ventas.filter((v) => esDe(v.vendedor, nombre)),
+          movimientos: d.movimientos.filter((m) => esDe(m.usuario, nombre)),
+        })
+      )
+      .catch((e) => setError(e?.message || 'No se pudo cargar tu actividad.'));
+  };
+
+  useEffect(() => {
+    recargar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nombre]);
+
+  return (
+    <div className="space-y-4 animate-fade-in">
+      <div className="bg-[#13110F] rounded-3xl p-5 border border-[#26221E] shadow-md">
+        <div className="flex items-start justify-between gap-3 mb-4">
+          <div>
+            <h3 className="text-lg font-black text-white">📅 Mi día · {nombre}</h3>
+            <p className="text-xs text-[#8C8375]">Lo que tú registraste: tus ventas, tus abonos y lo demás. Solo ves lo tuyo.</p>
+          </div>
+          <button
+            type="button"
+            onClick={recargar}
+            className="rounded-xl border border-[#2D2822] px-3 py-2 text-xs font-bold text-[#C59A4D] hover:bg-[#1C1A17] shrink-0"
+          >
+            ↻ Actualizar
+          </button>
+        </div>
+        {error ? (
+          <p className="text-sm text-rose-300">{error}</p>
+        ) : !datos ? (
+          <p className="text-sm text-[#8C8375]">Cargando…</p>
+        ) : (
+          <DiaTrabajador nombre={nombre} ventas={datos.ventas} movimientos={datos.movimientos} />
+        )}
       </div>
     </div>
   );
