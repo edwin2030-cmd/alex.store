@@ -80,6 +80,7 @@ import { PanelTrabajadores, MiDia, VentaTrabajador, MovimientoTrabajador as MovT
 import { ModalNuevaCategoria } from './ModalNuevaCategoria';
 import { ModalNuevoUsuario } from './ModalNuevoUsuario';
 import { ModalEditarRol } from './ModalEditarRol';
+import { ModalEditarRegistro } from './ModalEditarRegistro';
 import { ModalSqlAuth } from './ModalSqlAuth';
 import { ModalStockTallasRapido } from './ModalStockTallasRapido';
 import { ModalDiagnosticoSupabase, SupabaseHealthState } from './ModalDiagnosticoSupabase';
@@ -373,6 +374,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [especialEsSublimacion, setEspecialEsSublimacion] = useState(false);
   const [submittingVentaManual, setSubmittingVentaManual] = useState(false);
   const [liquidandoVentaId, setLiquidandoVentaId] = useState<string | null>(null);
+  const [ventaAEditar, setVentaAEditar] = useState<Venta | null>(null);
+  const [gastoAEditar, setGastoAEditar] = useState<Gasto | null>(null);
 
   const [viewingProofUrl, setViewingProofUrl] = useState<string | null>(null);
   const [selectedOrderForProof, setSelectedOrderForProof] = useState<Pedido | null>(null);
@@ -1822,6 +1825,38 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
     } else {
       alert(res.error || 'Error al eliminar');
     }
+  };
+
+  const handleVentaCorregida = (antes: Venta, despues: Venta, cambios: string[]) => {
+    setVentaAEditar(null);
+    setVentas((prev) => prev.map((v) => (v.codigo === antes.codigo ? despues : v)));
+    registrarMovimiento({
+      usuario_id: currentUser?.id,
+      usuario_nombre: quienRegistra('Usuario'),
+      usuario_email: currentUser?.email || '',
+      rol: currentUser?.rol || 'cajero',
+      accion: 'Corrigió Venta',
+      modulo: 'ventas',
+      detalles: `Venta #${antes.codigo}: ${cambios.join(' · ')}`,
+    }).then(() => getMovimientosTrabajadores().then(setMovimientos)).catch(() => {});
+    setUserFeedback({ type: 'success', msg: `Venta #${antes.codigo} corregida.` });
+    setTimeout(() => setUserFeedback(null), 3500);
+  };
+
+  const handleGastoCorregido = (antes: Gasto, despues: Gasto, cambios: string[]) => {
+    setGastoAEditar(null);
+    setGastos((prev) => prev.map((g) => (g.id === antes.id ? despues : g)));
+    registrarMovimiento({
+      usuario_id: currentUser?.id,
+      usuario_nombre: quienRegistra('Usuario'),
+      usuario_email: currentUser?.email || '',
+      rol: currentUser?.rol || 'cajero',
+      accion: 'Corrigió Gasto',
+      modulo: 'gastos',
+      detalles: `Gasto "${antes.concepto}": ${cambios.join(' · ')}`,
+    }).then(() => getMovimientosTrabajadores().then(setMovimientos)).catch(() => {});
+    setUserFeedback({ type: 'success', msg: `Gasto "${despues.concepto}" corregido.` });
+    setTimeout(() => setUserFeedback(null), 3500);
   };
 
   const handleEliminarVenta = async (idOrCodigo: string) => {
@@ -4289,6 +4324,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                       </button>
                                     )}
 
+                                    <button
+                                      type="button"
+                                      onClick={() => setVentaAEditar(v)}
+                                      className="px-2.5 py-1.5 rounded-xl text-[#E6C687] bg-[#1E1B18] hover:bg-[#26221E] border border-[#38332B] font-bold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer touch-manipulation"
+                                      title="Corregir algo que se escribió mal"
+                                    >
+                                      <Edit2 className="w-3.5 h-3.5" />
+                                      <span>Editar</span>
+                                    </button>
+
                                     {(userRole === 'dueno' || userRole === 'administrador') && (
                                       <button
                                         type="button"
@@ -4507,6 +4552,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                         </span>
                                       </button>
                                     )}
+
+                                    <button
+                                      type="button"
+                                      onClick={() => setVentaAEditar(v)}
+                                      className="px-2.5 py-1.5 rounded-xl text-[#E6C687] bg-[#1E1B18] hover:bg-[#26221E] border border-[#38332B] font-bold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer touch-manipulation"
+                                      title="Corregir algo que se escribió mal"
+                                    >
+                                      <Edit2 className="w-3.5 h-3.5" />
+                                      <span>Editar</span>
+                                    </button>
 
                                     {(userRole === 'dueno' || userRole === 'administrador') && (
                                       <button
@@ -6063,6 +6118,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                 </div>
 
                                 {g.id && (
+                                  <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setGastoAEditar(g)}
+                                    className="px-2.5 py-1 rounded-lg text-[#E6C687] bg-[#1E1B18] hover:bg-[#26221E] border border-[#38332B] font-bold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer touch-manipulation active:scale-95"
+                                  >
+                                    <Edit2 className="w-3.5 h-3.5" />
+                                    <span>Editar</span>
+                                  </button>
                                   <button
                                     type="button"
                                     onClick={() => handleEliminarGasto(g.id!, g.concepto)}
@@ -6071,6 +6135,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     <Trash2 className="w-3.5 h-3.5" />
                                     <span>Eliminar</span>
                                   </button>
+                                  </div>
                                 )}
                               </div>
                             </div>
@@ -6114,6 +6179,17 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                                     -${Number(g.monto).toFixed(2)}
                                   </td>
                                   <td className="py-3.5 px-4 text-center">
+                                    {g.id && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setGastoAEditar(g)}
+                                        className="px-2.5 py-1 mr-1.5 rounded-lg text-[#E6C687] bg-[#1E1B18] hover:bg-[#26221E] border border-[#38332B] font-bold text-xs inline-flex items-center gap-1 transition-colors cursor-pointer"
+                                        title="Corregir gasto"
+                                      >
+                                        <Edit2 className="w-3.5 h-3.5" />
+                                        <span>Editar</span>
+                                      </button>
+                                    )}
                                     {g.id && (
                                       <button
                                         type="button"
@@ -10737,6 +10813,20 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
           onClose={() => setIsModalUsuarioOpen(false)}
           currentUser={currentUser}
           onUserCreated={reloadAllData}
+        />
+      )}
+
+      {(ventaAEditar || gastoAEditar) && (
+        <ModalEditarRegistro
+          venta={ventaAEditar}
+          gasto={gastoAEditar}
+          puedeCambiarMontos={userRole === 'dueno' || userRole === 'administrador'}
+          onClose={() => {
+            setVentaAEditar(null);
+            setGastoAEditar(null);
+          }}
+          onVentaGuardada={handleVentaCorregida}
+          onGastoGuardado={handleGastoCorregido}
         />
       )}
 

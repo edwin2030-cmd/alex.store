@@ -2036,6 +2036,135 @@ export async function liquidarSaldoVenta(
   }
 }
 
+/**
+ * Corrige una venta ya registrada (nombre del cliente mal escrito, teléfono, método de pago,
+ * total o monto pagado equivocado, nota). No toca los artículos ni el inventario.
+ */
+export async function actualizarVenta(
+  idOrCodigo: string,
+  cambios: {
+    cliente_nombre: string;
+    cliente_telefono: string | null;
+    metodo_pago: string;
+    total: number;
+    monto_abonado: number;
+    notas: string | null;
+  }
+): Promise<{ success: boolean; data?: Venta; error?: string }> {
+  try {
+    const ventas = await getVentas();
+    const venta = ventas.find((v) => v.id === idOrCodigo || v.codigo === idOrCodigo);
+    if (!venta) return { success: false, error: 'Venta no encontrada' };
+
+    const total = Math.max(0, Number(cambios.total) || 0);
+    const abonado = Math.min(total, Math.max(0, Number(cambios.monto_abonado) || 0));
+    const saldo = Math.round((total - abonado) * 100) / 100;
+    const estado_pago: Venta['estado_pago'] =
+      saldo > 0 ? (cambios.metodo_pago === 'contra_entrega' ? 'contra_entrega_pendiente' : 'abono_pendiente') : 'completo';
+    const nota = (cambios.notas || '').trim() || null;
+
+    const payload = {
+      cliente_nombre: cambios.cliente_nombre.trim() || 'Cliente',
+      cliente_telefono: (cambios.cliente_telefono || '').trim() || null,
+      metodo_pago: cambios.metodo_pago,
+      total,
+      monto_abonado: abonado,
+      saldo_pendiente: saldo,
+      estado_pago,
+      notas: nota,
+      descripcion: nota,
+    };
+
+    // 1. Tabla 'ventas'
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idOrCodigo);
+    const q = supabase.from('ventas').update(payload);
+    const { data: filas, error: errVenta } = await (isUuid ? q.eq('id', idOrCodigo) : q.eq('codigo', idOrCodigo)).select('id');
+    if (errVenta) return { success: false, error: errVenta.message };
+
+    // 2. Si la venta también vive como pedido (ventas viejas o de la web), corregirlo ahí también
+    const { data: pedRow } = await supabase
+      .from('pedidos')
+      .select('id, notas')
+      .eq('codigo', venta.codigo)
+      .maybeSingle();
+    if (pedRow) {
+      const notasViejas = (pedRow.notas || '').replace(/<!--ALEX_VENTA_META:[\s\S]*?-->/g, '').trim();
+      const soloEnPedidos = !filas || filas.length === 0;
+      const prefijo = notasViejas.startsWith('[VENTA_MANUAL]') ? '[VENTA_MANUAL] ' : '';
+      // Si la venta solo existe como pedido, la nota que se ve sale de aquí: se guarda la corregida.
+      const notasLimpias = soloEnPedidos ? `${prefijo}${nota || ''}`.trim() : notasViejas;
+      const tieneMeta = /<!--ALEX_VENTA_META:/.test(pedRow.notas || '');
+      const meta = tieneMeta
+        ? `<!--ALEX_VENTA_META:${JSON.stringify({
+            tipo: venta.tipo || 'manual',
+            cajero_nombre: venta.cajero_nombre || 'Cajero',
+            monto_abonado: abonado,
+            saldo_pendiente: saldo,
+            estado_pago,
+            items: venta.items,
+          })}-->`
+        : '';
+      const { error: errPed } = await supabase
+        .from('pedidos')
+        .update({
+          cliente_nombre: payload.cliente_nombre,
+          cliente_telefono: payload.cliente_telefono,
+          metodo_pago: payload.metodo_pago,
+          total,
+          notas: `${notasLimpias}${notasLimpias && meta ? '\n' : ''}${meta}` || null,
+          actualizado_en: new Date().toISOString(),
+        })
+        .eq('id', pedRow.id);
+      if (errPed && (!filas || filas.length === 0)) return { success: false, error: errPed.message };
+    } else if (!filas || filas.length === 0) {
+      return { success: false, error: 'Supabase no guardó el cambio. Revisa tu sesión e inténtalo de nuevo.' };
+    }
+
+    const actualizada: Venta = { ...venta, ...payload };
+    try {
+      const local = localStorage.getItem(STORAGE_KEY_VENTAS);
+      const list: Venta[] = local ? JSON.parse(local) : [];
+      localStorage.setItem(
+        STORAGE_KEY_VENTAS,
+        JSON.stringify(list.map((v) => (v.id === idOrCodigo || v.codigo === idOrCodigo ? actualizada : v)))
+      );
+    } catch {}
+
+    return { success: true, data: actualizada };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error guardando el cambio' };
+  }
+}
+
+/** Corrige un gasto ya registrado (concepto, monto, categoría o nota mal escritos). */
+export async function actualizarGasto(
+  id: string,
+  cambios: { concepto: string; monto: number; categoria: string; notas: string | null }
+): Promise<{ success: boolean; data?: Gasto; error?: string }> {
+  try {
+    const payload = {
+      concepto: cambios.concepto.trim(),
+      monto: Math.max(0, Number(cambios.monto) || 0),
+      categoria: cambios.categoria,
+      notas: (cambios.notas || '').trim() || null,
+    };
+    if (!payload.concepto) return { success: false, error: 'Escribe el concepto del gasto.' };
+    const { data, error } = await supabase.from('gastos').update(payload).eq('id', id).select().maybeSingle();
+    if (error) return { success: false, error: error.message };
+    if (!data) return { success: false, error: 'Supabase no guardó el cambio. Revisa tu sesión e inténtalo de nuevo.' };
+    try {
+      const local = localStorage.getItem(STORAGE_KEY_GASTOS);
+      if (local) {
+        const list: Gasto[] = JSON.parse(local);
+        localStorage.setItem(STORAGE_KEY_GASTOS, JSON.stringify(list.map((g) => (g.id === id ? (data as Gasto) : g))));
+      }
+    } catch {}
+    return { success: true, data: data as Gasto };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Error guardando el gasto' };
+  }
+}
+
 export async function eliminarVenta(idOrCodigo: string): Promise<{ success: boolean; error?: string }> {
   const sinSesion = await exigirSesionParaBorrar();
   if (sinSesion) return { success: false, error: sinSesion };
