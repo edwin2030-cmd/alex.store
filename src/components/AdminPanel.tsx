@@ -31,6 +31,7 @@ import {
   quitarPromocion,
   getMasVendidos,
   compararOrdenProducto,
+  rangoEntrega,
   actualizarStockRapido,
   actualizarEstadoPedido,
   actualizarEstadoPagoPedido,
@@ -389,6 +390,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const [categoriaFilter, setCategoriaFilter] = useState('todas');
   const [pedidoFilter, setPedidoFilter] = useState<'todos' | 'pendientes' | 'aprobados' | 'entregados' | 'cancelados'>('todos');
   const [inventarioFilter, setInventarioFilter] = useState<'todos' | 'disponibles' | 'stock-bajo' | 'agotados'>('todos');
+  const [inventarioCategoria, setInventarioCategoria] = useState<string>('todas');
   const [gastoFilter, setGastoFilter] = useState('todas');
   const [gastoFechaFilter, setGastoFechaFilter] = useState('');
 
@@ -7866,6 +7868,26 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     <RefreshCw className="w-3.5 h-3.5" />
                   </button>
                 </div>
+                {/* Ver una sola categoría o todas divididas por categoría */}
+                <div className="w-full flex items-center gap-1.5 overflow-x-auto pb-1">
+                  <span className="text-[10px] font-bold text-[#8C8375] uppercase shrink-0 mr-1">Categoría:</span>
+                  {[{ id: 'todas', nombre: 'Todas' }, ...categorias.filter((c) => productos.some((p) => p.categoria_id === c.id))].map((c) => (
+                    <button
+                      key={c.id}
+                      onClick={() => setInventarioCategoria(c.id)}
+                      className={`shrink-0 px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                        inventarioCategoria === c.id
+                          ? 'bg-[#C59A4D] text-black font-black'
+                          : 'bg-[#1E1B18] text-[#A69F93] hover:text-white border border-[#38332B]'
+                      }`}
+                    >
+                      {c.nombre}
+                      {c.id !== 'todas' && (
+                        <span className="ml-1 opacity-70">({productos.filter((p) => p.categoria_id === c.id).length})</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* Table (Image 7) */}
@@ -7883,9 +7905,14 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#221F1C]">
-                    {productos
+                    {(() => {
+                      const posCat: Record<string, number> = {};
+                      categorias.forEach((c, i) => (posCat[c.id] = i));
+                      const catsConEntrega = new Set(productos.filter((p) => p.entrega && p.categoria_id).map((p) => p.categoria_id as string));
+                      const lista = productos
                       .filter((p) => {
                         const stock = p.stock ?? 0;
+                        if (inventarioCategoria !== 'todas' && p.categoria_id !== inventarioCategoria) return false;
                         if (inventarioFilter === 'disponibles' && stock < 5) return false;
                         if (inventarioFilter === 'stock-bajo' && (stock <= 0 || stock >= 5)) return false;
                         if (inventarioFilter === 'agotados' && stock > 0) return false;
@@ -7894,15 +7921,47 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                         }
                         return true;
                       })
-                      .map((prod) => {
+                      .sort(
+                        (a, b) =>
+                          (posCat[a.categoria_id || ''] ?? 9999) - (posCat[b.categoria_id || ''] ?? 9999) || compararOrdenProducto(a, b)
+                      );
+                      const TIT_ENTREGA = ['⚡ ENTREGA INMEDIATA', '📦 POR PEDIDO ESPECIAL', '❌ AGOTADOS'];
+                      return lista.map((prod, idx) => {
                         const stock = prod.stock ?? 0;
                         const isAgotado = stock <= 0;
                         const isBajo = stock > 0 && stock < 5;
 
                         const prodImg = getProductThumbnailUrl(prod);
+                        const ant = idx > 0 ? lista[idx - 1] : null;
+                        const nuevaCat = !ant || ant.categoria_id !== prod.categoria_id;
+                        const usaEntrega = !!prod.categoria_id && catsConEntrega.has(prod.categoria_id);
+                        const nuevaEntrega = usaEntrega && (nuevaCat || rangoEntrega(ant?.entrega) !== rangoEntrega(prod.entrega));
+                        const nombreCat = categorias.find((c) => c.id === prod.categoria_id)?.nombre || 'Sin categoría';
+                        const cuantosCat = lista.filter((p) => p.categoria_id === prod.categoria_id).length;
+                        const cuantosEntrega = lista.filter((p) => p.categoria_id === prod.categoria_id && rangoEntrega(p.entrega) === rangoEntrega(prod.entrega)).length;
 
                         return (
-                          <tr key={prod.id} className="hover:bg-[#1A1816]/60 transition-colors">
+                          <React.Fragment key={prod.id}>
+                          {nuevaCat && (
+                            <tr className="bg-[#C59A4D]/15">
+                              <td colSpan={6} className="py-2.5 px-6 font-black text-[#E6C687] text-xs uppercase tracking-wider">
+                                {nombreCat} <span className="text-[#A69F93] font-bold normal-case">· {cuantosCat} productos</span>
+                              </td>
+                            </tr>
+                          )}
+                          {nuevaEntrega && (
+                            <tr className="bg-[#1A1816]">
+                              <td
+                                colSpan={6}
+                                className={`py-2 px-8 font-black text-[11px] ${
+                                  rangoEntrega(prod.entrega) === 0 ? 'text-emerald-300' : rangoEntrega(prod.entrega) === 2 ? 'text-rose-300' : 'text-amber-300'
+                                }`}
+                              >
+                                {TIT_ENTREGA[rangoEntrega(prod.entrega)]} <span className="text-[#8C8375] font-bold">· {cuantosEntrega}</span>
+                              </td>
+                            </tr>
+                          )}
+                          <tr className="hover:bg-[#1A1816]/60 transition-colors">
                             <td className="py-3 px-6">
                               <div className="flex items-center gap-3">
                                 {prodImg ? (
@@ -8025,8 +8084,10 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                               </div>
                             </td>
                           </tr>
+                          </React.Fragment>
                         );
-                      })}
+                      });
+                    })()}
                   </tbody>
                 </table>
                 </div>

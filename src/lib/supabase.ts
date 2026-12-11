@@ -153,7 +153,7 @@ export async function quitarPromocion(prod: { id: string; precio: number; precio
 
 // Orden de los productos dentro de una categoría: primero el orden del panel, luego los más nuevos.
 // Entrega inmediata primero, luego por pedido / sin indicar, y los agotados al final
-const rangoEntrega = (e?: string | null) => (e === 'inmediata' ? 0 : e === 'agotado' ? 2 : 1);
+export const rangoEntrega = (e?: string | null) => (e === 'inmediata' ? 0 : e === 'agotado' ? 2 : 1);
 
 export function compararOrdenProducto(a: { orden?: number | null; creado_en?: string; entrega?: string | null }, b: { orden?: number | null; creado_en?: string; entrega?: string | null }): number {
   const ea = rangoEntrega(a.entrega);

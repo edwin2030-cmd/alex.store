@@ -1,6 +1,6 @@
-import { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
+import { Fragment, useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { Categoria, Producto, ItemCarrito, UsuarioPanel } from './types';
-import { supabase, getCategorias, getProductos, getMasVendidos, compararOrdenProducto } from './lib/supabase';
+import { supabase, getCategorias, getProductos, getMasVendidos, compararOrdenProducto, rangoEntrega } from './lib/supabase';
 import { getSavedUserProfile, getPerfilUsuario, cerrarSesion } from './lib/auth';
 import { Header } from './components/Header';
 import { Banner } from './components/Banner';
@@ -167,6 +167,26 @@ export default function App() {
         return 0;
       });
   }, [productosVisibles, categorias, categoriaSeleccionada, searchQuery, orden, masVendidos]);
+
+  // Categorías que usan "entrega" (ej. taquillos): se dividen en Entrega inmediata y Por pedido especial
+  const categoriasConEntrega = useMemo(() => {
+    const set = new Set<string>();
+    productosVisibles.forEach((p) => {
+      if (p.categoria_id && p.entrega) set.add(p.categoria_id);
+    });
+    return set;
+  }, [productosVisibles]);
+  const TITULO_ENTREGA = ['⚡ Entrega inmediata', '📦 Por pedido especial', '❌ Agotados'];
+  const tituloSeccion = (lista: Producto[], i: number): string | null => {
+    if (orden !== 'categorias') return null;
+    const p = lista[i];
+    if (!p.categoria_id || !categoriasConEntrega.has(p.categoria_id)) return null;
+    const r = rangoEntrega(p.entrega);
+    const ant = i > 0 ? lista[i - 1] : null;
+    if (ant && ant.categoria_id === p.categoria_id && rangoEntrega(ant.entrega) === r) return null;
+    const nombreCat = categoriaSeleccionada ? '' : ` · ${categorias.find((c) => c.id === p.categoria_id)?.nombre || ''}`;
+    return TITULO_ENTREGA[r] + nombreCat;
+  };
 
   // Promociones: productos con precio rebajado y oferta vigente (de la categoría elegida, si hay una)
   const seccionPromociones = useMemo(() => {
@@ -605,16 +625,36 @@ export default function App() {
                 </div>
               ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 gap-2.5 sm:gap-4 md:gap-6">
-                  {filteredProductos.slice(0, limiteTarjetas).map((producto) => (
-                    <ProductCard
-                      key={producto.id}
-                      producto={producto}
-                      onAddToCart={(p) => handleAddToCart(p, 1)}
-                      onOpenDetail={setSelectedProduct}
-                      categorias={categorias}
-                      masVendido={puestoVisible(producto)}
-                    />
-                  ))}
+                  {filteredProductos.slice(0, limiteTarjetas).map((producto, i) => {
+                    const titulo = tituloSeccion(filteredProductos, i);
+                    return (
+                      <Fragment key={producto.id}>
+                        {titulo && (
+                          <div className={`col-span-full flex items-center gap-3 ${i > 0 ? 'pt-4 sm:pt-6' : ''}`}>
+                            <h3
+                              className={`text-sm sm:text-base font-black uppercase tracking-wide px-3.5 py-1.5 rounded-xl border ${
+                                producto.entrega === 'inmediata' || !producto.entrega
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                  : producto.entrega === 'agotado'
+                                  ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                  : 'bg-amber-50 text-amber-800 border-amber-200'
+                              }`}
+                            >
+                              {titulo}
+                            </h3>
+                            <div className="flex-1 h-px bg-[#EAE5DC]" />
+                          </div>
+                        )}
+                        <ProductCard
+                          producto={producto}
+                          onAddToCart={(p) => handleAddToCart(p, 1)}
+                          onOpenDetail={setSelectedProduct}
+                          categorias={categorias}
+                          masVendido={puestoVisible(producto)}
+                        />
+                      </Fragment>
+                    );
+                  })}
                   {limiteTarjetas < filteredProductos.length && (
                     <div ref={finDeLista} className="col-span-full h-10" aria-hidden="true" />
                   )}
