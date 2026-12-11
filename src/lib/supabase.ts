@@ -278,6 +278,18 @@ export async function eliminarCategoria(id: string): Promise<{ success: boolean;
 // ==========================================
 // PRODUCTOS & INVENTARIO
 // ==========================================
+// Entrega automática según el stock (categorías que usan "entrega", ej. taquillos):
+// si tiene tallas con existencia → Entrega inmediata; si no hay (agotado o sin tallas) → Por pedido especial.
+// Los productos sin tallas cargadas cuentan como pedido (el 10 de relleno no es stock real).
+export function aplicarEntregaAutomatica<T extends { categoria_id?: string | null; entrega?: string | null; tallas?: string[]; stock?: number }>(lista: T[]): T[] {
+  const cats = new Set(lista.filter((p) => p.entrega && p.categoria_id).map((p) => p.categoria_id as string));
+  return lista.map((p) => {
+    if (!p.categoria_id || !cats.has(p.categoria_id)) return p;
+    const hayStock = (p.tallas?.length ?? 0) > 0 && (Number(p.stock) || 0) > 0;
+    return { ...p, entrega: hayStock ? 'inmediata' : 'pedido' };
+  });
+}
+
 export async function getProductos(): Promise<Producto[]> {
   try {
     const [prodRes, invRes, detRes] = await Promise.all([
@@ -311,7 +323,7 @@ export async function getProductos(): Promise<Producto[]> {
       });
     }
 
-    return prodRes.data.map((p: any) => {
+    const lista: Producto[] = prodRes.data.map((p: any) => {
       const det = detallesMap[p.id];
 
       // 1. Extraer de metadatos persistidos en descripcion (máxima fidelidad garantizada en Supabase para todos los navegadores)
@@ -438,6 +450,7 @@ export async function getProductos(): Promise<Producto[]> {
         oferta_hasta: p.oferta_hasta || null,
       };
     });
+    return aplicarEntregaAutomatica(lista);
   } catch (err) {
     console.warn("Fallo cargando productos de Supabase:", err);
     return [];
