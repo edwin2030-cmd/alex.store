@@ -372,16 +372,10 @@ export async function getProductos(): Promise<Producto[]> {
         });
       }
 
-      // 5. Respaldo de seguridad en caché local
+      // 5. Sin tallas en la base de datos: borrar la copia vieja del navegador (no debe revivir tallas que ya se quitaron)
       if (Object.keys(tallas_stock).length === 0) {
         try {
-          const cached = localStorage.getItem('alexstore_tallas_stock_' + p.id);
-          if (cached) {
-            const parsed = JSON.parse(cached);
-            if (parsed && typeof parsed === 'object') {
-              tallas_stock = parsed;
-            }
-          }
+          localStorage.removeItem('alexstore_tallas_stock_' + p.id);
         } catch {}
       }
 
