@@ -9,6 +9,7 @@ export function miniatura(url: string): string {
   const i = url.indexOf(RUTA);
   if (i === -1) return url;
   const host = url.slice(0, i);
-  if (host !== WORKER && !host.endsWith('.supabase.co')) return url;
+  // Solo las fotos que ya están en el Worker tienen miniatura; las nuevas van directo a Supabase.
+  if (host !== WORKER) return url;
   return `${WORKER}/mini/${url.slice(i + '/storage/v1/object/public/'.length)}`;
 }

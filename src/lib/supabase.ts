@@ -3,8 +3,8 @@ import { CATEGORIAS_INICIALES } from '../data/initialData';
 import { firmarComprobantes } from './comprobantes';
 import { Categoria, Producto, Pedido, Venta, Gasto, UsuarioPanel, RolUsuario, EstadoPedido, MovimientoTrabajador, RegistroCaja } from '../types';
 
-export const SUPABASE_URL = "https://unvqhdetppbtpkanaklo.supabase.co";
-export const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVudnFoZGV0cHBidHBrYW5ha2xvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQwOTIxMjMsImV4cCI6MjEwOTY2ODEyM30.-Rhu1skC6gk6h2VmK1co-iuyubtgEJl3X4KzE6w0u_g";
+export const SUPABASE_URL = "https://gxoipxdfvnbuimllrxve.supabase.co";
+export const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd4b2lweGRmdm5idWltbGxyeHZlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc1MjIzNjYsImV4cCI6MjExMzA5ODM2Nn0.-2jdXpzW3BKrPi0EfSf7l_W6Q5NGB4IFMpPYS7vB1ew";
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -3369,7 +3369,7 @@ export async function subirFotoStorage(
     const fileName =
       fileNameOverride || `${Date.now()}_${Math.random().toString(36).substring(2, 8)}.${cleanExt}`;
     const filePath = bucket === 'comprobantes' ? `recibos/${fileName}` : `productos/${fileName}`;
-    const publicUrl = `https://unvqhdetppbtpkanaklo.supabase.co/storage/v1/object/public/${bucket}/${filePath}`;
+    const publicUrl = `https://gxoipxdfvnbuimllrxve.supabase.co/storage/v1/object/public/${bucket}/${filePath}`;
     const mimeType =
       file.type && (file.type.startsWith('image/') || file.type === 'application/pdf')
         ? file.type
@@ -3378,7 +3378,7 @@ export async function subirFotoStorage(
         : 'image/jpeg';
 
     // 2. Direct REST upload using SUPABASE_ANON_KEY (garantiza persistencia inmediata)
-    const uploadEndpoint = `https://unvqhdetppbtpkanaklo.supabase.co/storage/v1/object/${bucket}/${filePath}`;
+    const uploadEndpoint = `https://gxoipxdfvnbuimllrxve.supabase.co/storage/v1/object/${bucket}/${filePath}`;
     try {
       const res = await fetch(uploadEndpoint, {
         method: 'POST',
