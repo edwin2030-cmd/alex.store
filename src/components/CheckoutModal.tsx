@@ -177,7 +177,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     // Nombre con parte aleatoria: el enlace de la foto no se puede adivinar (la carpeta es privada)
     const fileName = nombreComprobanteNuevo(cleanExt);
     const filePath = `recibos/${fileName}`;
-    const publicUrl = `https://unvqhdetppbtpkanaklo.supabase.co/storage/v1/object/public/comprobantes/${filePath}`;
+    const publicUrl = `https://gxoipxdfvnbuimllrxve.supabase.co/storage/v1/object/public/comprobantes/${filePath}`;
     setComprobantePublicUrl(publicUrl);
     setComprobantePath(filePath);
     setIsUploadingProof(true);
