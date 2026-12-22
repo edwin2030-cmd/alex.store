@@ -7,6 +7,7 @@ import { Banner } from './components/Banner';
 import { Nieve } from './components/Nieve';
 import { esTemporadaNavidad } from './lib/navidad';
 import { CategoryFilter } from './components/CategoryFilter';
+import { CategoriasDestacadas } from './components/CategoriasDestacadas';
 import { ColeccionesView } from './components/ColeccionesView';
 import { ProductCard } from './components/ProductCard';
 import { ProductDetailModal } from './components/ProductDetailModal';
@@ -348,6 +349,13 @@ export default function App() {
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank');
   };
 
+  // Al tocar una categoría se baja hasta la lista de productos
+  const inicioLista = useRef<HTMLDivElement | null>(null);
+  const elegirCategoria = (id: string | null) => {
+    setCategoriaSeleccionada(id);
+    requestAnimationFrame(() => inicioLista.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  };
+
   const handleSelectCollection = (catId: string) => {
     setCategoriaSeleccionada(catId);
     setCurrentView('catalogo');
@@ -489,11 +497,23 @@ export default function App() {
             {/* Hero Banner */}
             <Banner />
 
+            {/* Categorías grandes con foto (lo primero que se ve al bajar) */}
+            {!isLoading && !searchQuery.trim() && categoriasConProductos.length > 0 && (
+              <CategoriasDestacadas
+                categorias={categoriasConProductos}
+                countsPorCategoria={countsPorCategoria}
+                fotoPorCategoria={fotoPorCategoria}
+                totalCount={productosVisibles.length}
+                categoriaSeleccionada={categoriaSeleccionada}
+                onSelectCategoria={elegirCategoria}
+              />
+            )}
+
             {/* Category Filter Pills (Image 1) */}
             <CategoryFilter
               categorias={categoriasConProductos}
               categoriaSeleccionada={categoriaSeleccionada}
-              onSelectCategoria={setCategoriaSeleccionada}
+              onSelectCategoria={elegirCategoria}
               countsPorCategoria={countsPorCategoria}
               fotoPorCategoria={fotoPorCategoria}
               totalCount={productosVisibles.length}
@@ -603,8 +623,33 @@ export default function App() {
               </section>
             )}
 
-            {/* Product Grid */}
+            {/* Product Grid: TODOS los productos en una sola sección */}
             <div className="mx-3 sm:mx-6 lg:mx-8">
+              {!isLoading && filteredProductos.length > 0 && (
+                <div ref={inicioLista} className="scroll-mt-[230px] sm:scroll-mt-48 mb-3 sm:mb-4 flex flex-wrap items-end justify-between gap-2">
+                  <div>
+                    <p className="text-[10px] sm:text-xs font-black uppercase tracking-[0.18em] text-[#A07C3B]">
+                      {searchQuery.trim() ? '🔎 Resultados' : categoriaSeleccionada ? '📂 Categoría' : '🛍️ Todo el catálogo'}
+                    </p>
+                    <h2 className="text-xl sm:text-3xl font-black text-[#1A1918] leading-tight">
+                      {searchQuery.trim()
+                        ? `"${searchQuery.trim()}"`
+                        : categoriaSeleccionada
+                        ? categorias.find((c) => c.id === categoriaSeleccionada)?.nombre || 'Categoría'
+                        : 'Todos los productos'}{' '}
+                      <span className="text-[#C59A4D]">({filteredProductos.length})</span>
+                    </h2>
+                  </div>
+                  {categoriaSeleccionada && (
+                    <button
+                      onClick={() => elegirCategoria(null)}
+                      className="shrink-0 px-3.5 py-2 rounded-full bg-[#141312] text-white text-[11px] sm:text-xs font-black uppercase tracking-wider active:scale-95 cursor-pointer"
+                    >
+                      Ver todos
+                    </button>
+                  )}
+                </div>
+              )}
               {isLoading ? (
                 <div className="py-24 text-center space-y-3">
                   <div className="w-8 h-8 border-2 border-[#C59A4D] border-t-transparent rounded-full animate-spin mx-auto" />
@@ -627,8 +672,37 @@ export default function App() {
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 gap-2.5 sm:gap-4 md:gap-6">
                   {filteredProductos.slice(0, limiteTarjetas).map((producto, i) => {
                     const titulo = tituloSeccion(filteredProductos, i);
+                    const ant = i > 0 ? filteredProductos[i - 1] : null;
+                    const tituloCategoria =
+                      !categoriaSeleccionada && orden === 'categorias' && !searchQuery.trim() && (!ant || ant.categoria_id !== producto.categoria_id)
+                        ? categorias.find((c) => c.id === producto.categoria_id)
+                        : undefined;
                     return (
                       <Fragment key={producto.id}>
+                        {tituloCategoria && (
+                          <div className={`col-span-full ${i > 0 ? 'pt-5 sm:pt-8' : ''}`}>
+                            <button
+                              onClick={() => elegirCategoria(tituloCategoria.id)}
+                              className="w-full flex items-center gap-3 rounded-2xl bg-[#141312] p-2 pr-3.5 text-left cursor-pointer active:scale-[0.99] transition-transform"
+                            >
+                              {fotoPorCategoria[tituloCategoria.id] && (
+                                <img
+                                  src={fotoPorCategoria[tituloCategoria.id]}
+                                  alt=""
+                                  loading="lazy"
+                                  className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl object-cover bg-white shrink-0"
+                                />
+                              )}
+                              <span className="flex-1 min-w-0">
+                                <span className="block text-sm sm:text-lg font-black text-white leading-tight truncate">{tituloCategoria.nombre}</span>
+                                <span className="block text-[10px] sm:text-xs font-bold text-[#E6C687]">
+                                  {countsPorCategoria[tituloCategoria.id] ?? 0} productos
+                                </span>
+                              </span>
+                              <span className="shrink-0 text-[10px] sm:text-xs font-black uppercase text-[#E6C687]">Ver solo esta →</span>
+                            </button>
+                          </div>
+                        )}
                         {titulo && (
                           <div className={`col-span-full flex items-center gap-3 ${i > 0 ? 'pt-4 sm:pt-6' : ''}`}>
                             <h3

@@ -13,6 +13,8 @@
     background-color: #FAF8F5;
     color: #1A1918;
     overflow-x: hidden;
+    /* clip corta lo que se sale de lado sin romper el encabezado y la barra de categorías pegados arriba */
+    overflow-x: clip;
     width: 100%;
     -webkit-tap-highlight-color: transparent;
     -webkit-font-smoothing: antialiased;
