@@ -564,39 +564,57 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
   // Sincronización continua en tiempo real de Ventas, Caja y Pedidos entre múltiples navegadores y pestañas
   useEffect(() => {
-    // 1. Polling periódico silencioso cada 4 segundos para detectar ventas, caja y pedidos en otros navegadores
-    const syncPollInterval = setInterval(async () => {
+    // 1. Revisión liviana cada 60 s (solo con la pestaña visible).
+    //    ANTES: cada 4 s se descargaban TODAS las ventas, pedidos y productos (~2 MB) y eso
+    //    agotaba el límite de descarga de Supabase (bloqueos de nov y dic 2026).
+    //    AHORA: se pide solo la fecha del último cambio (unos bytes) y se recarga únicamente si cambió algo.
+    let huellaAnterior = '';
+    let revisando = false;
+    const revisarCambios = async () => {
+      if (revisando || document.visibilityState !== 'visible') return;
+      revisando = true;
       try {
-        // Sincronizar estado de caja
-        const sesionActualizada = await getSesionCajaActiva();
+        const [v, p, pr, sesionActualizada] = await Promise.all([
+          supabase.from('ventas').select('id, creado_en').order('creado_en', { ascending: false }).limit(1),
+          supabase.from('pedidos').select('id, actualizado_en').order('actualizado_en', { ascending: false, nullsFirst: false }).limit(1),
+          supabase.from('productos').select('id, actualizado_en').order('actualizado_en', { ascending: false, nullsFirst: false }).limit(1),
+          getSesionCajaActiva(),
+        ]);
         setSesionCaja((prev) => {
           if (!prev && !sesionActualizada) return null;
-          if (prev?.id === sesionActualizada?.id && prev?.estado === sesionActualizada?.estado) {
-            return prev;
-          }
+          if (prev?.id === sesionActualizada?.id && prev?.estado === sesionActualizada?.estado) return prev;
           if (!sesionActualizada && prev?.estado === 'abierta' && prev.fecha_apertura) {
             const diff = Date.now() - new Date(prev.fecha_apertura).getTime();
             if (diff < 15000) return prev;
           }
           return sesionActualizada;
         });
-
-        // Sincronizar silenciosamente ventas, pedidos y productos para que cualquier acción en otro dispositivo se refleje al instante
-        const [updatedVentas, updatedPedidos, updatedProds] = await Promise.all([
-          getVentas(),
-          getPedidos(),
-          getProductos(),
-        ]);
-        setVentas(updatedVentas);
-        setPedidos(updatedPedidos);
-        setProductos(updatedProds);
+        const huella = JSON.stringify([v.data?.[0], p.data?.[0], pr.data?.[0]]);
+        if (huellaAnterior && huella !== huellaAnterior) {
+          const [updatedVentas, updatedPedidos, updatedProds] = await Promise.all([getVentas(), getPedidos(), getProductos()]);
+          setVentas(updatedVentas);
+          setPedidos(updatedPedidos);
+          setProductos(updatedProds);
+        }
+        huellaAnterior = huella;
       } catch (err) {
-        console.warn('Aviso polling sincronización:', err);
+        console.warn('Aviso revisión de cambios:', err);
+      } finally {
+        revisando = false;
       }
-    }, 4000);
+    };
+    revisarCambios();
+    const syncPollInterval = setInterval(revisarCambios, 60000);
 
-    // 2. Al cambiar de pestaña o volver a enfocar la ventana, re-verificar todo de inmediato
+    // 2. Al volver a la pestaña: recargar todo, pero como máximo una vez cada 2 minutos
+    let ultimaRecargaFoco = Date.now();
     const handleSyncOnFocus = async () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - ultimaRecargaFoco < 120000) {
+        revisarCambios();
+        return;
+      }
+      ultimaRecargaFoco = Date.now();
       try {
         reloadAllData(true);
       } catch {}
@@ -659,6 +677,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
     // 5. Suscripción Supabase Realtime a cambios en ventas, pedidos, productos y registros_caja entre dispositivos
     let realtimeChannel: any = null;
+    let esperaVentas: ReturnType<typeof setTimeout> | null = null;
     try {
       const registrarEventoRealtime = (origen: string) => {
         const horaStr = new Date().toLocaleTimeString('es-PA', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -694,11 +713,16 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
         .on(
           'postgres_changes',
           { event: '*', schema: 'public', table: 'ventas' },
-          async () => {
+          () => {
             registrarEventoRealtime('ventas');
-            const [vnts, prods] = await Promise.all([getVentas(), getProductos()]);
-            setVentas(vnts);
-            setProductos(prods);
+            // Una venta genera varios avisos seguidos: se espera 3 s y se descarga una sola vez
+            if (esperaVentas) clearTimeout(esperaVentas);
+            esperaVentas = setTimeout(async () => {
+              esperaVentas = null;
+              const [vnts, prods] = await Promise.all([getVentas(), getProductos()]);
+              setVentas(vnts);
+              setProductos(prods);
+            }, 3000);
           }
         )
         .on(
@@ -735,6 +759,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
     return () => {
       clearInterval(syncPollInterval);
+      if (esperaVentas) clearTimeout(esperaVentas);
       window.removeEventListener('visibilitychange', handleSyncOnFocus);
       window.removeEventListener('focus', handleSyncOnFocus);
       window.removeEventListener('caja-status-changed', handleCajaCustomEvent);
