@@ -5,7 +5,8 @@ import { getSavedUserProfile, getPerfilUsuario, cerrarSesion } from './lib/auth'
 import { Header } from './components/Header';
 import { Banner } from './components/Banner';
 import { Nieve } from './components/Nieve';
-import { esTemporadaNavidad } from './lib/navidad';
+import { esTemporadaNavidad, esTemporadaAnoNuevo } from './lib/navidad';
+import { Confeti } from './components/AnoNuevo';
 import { CategoryFilter } from './components/CategoryFilter';
 import { CategoriasDestacadas } from './components/CategoriasDestacadas';
 import { ColeccionesView } from './components/ColeccionesView';
@@ -456,8 +457,9 @@ export default function App() {
   }
 
   return (
-    <div className={`min-h-screen bg-[#FAF8F5] text-[#1A1918] flex flex-col font-sans tienda-publica${esTemporadaNavidad() ? ' navidad navidad-claro' : ''}`}>
+    <div className={`min-h-screen bg-[#FAF8F5] text-[#1A1918] flex flex-col font-sans tienda-publica${esTemporadaNavidad() ? ' navidad navidad-claro' : ''}${esTemporadaAnoNuevo() ? ' ano-nuevo' : ''}`}>
       {esTemporadaNavidad() && <Nieve cantidad={45} sombra />}
+      {esTemporadaAnoNuevo() && <Confeti cantidad={34} />}
       {/* Top Navigation */}
       <Header
         currentView={currentView}

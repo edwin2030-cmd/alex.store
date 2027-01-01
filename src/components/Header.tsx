@@ -3,7 +3,8 @@ import { Search, ShoppingBag, SlidersHorizontal, Sun, Moon } from 'lucide-react'
 import { leerTema, cambiarTemaSuave, Tema } from '../lib/tema';
 import { AlexStoreLogo } from './AlexStoreLogo';
 import { LucesNavidad } from './Decoracion';
-import { esTemporadaNavidad } from '../lib/navidad';
+import { GuirnaldaAnoNuevo } from './AnoNuevo';
+import { esTemporadaNavidad, esTemporadaAnoNuevo } from '../lib/navidad';
 
 interface HeaderProps {
   currentView: 'catalogo' | 'colecciones';
@@ -167,6 +168,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
       {esTemporadaNavidad() && <LucesNavidad />}
+      {esTemporadaAnoNuevo() && <GuirnaldaAnoNuevo />}
     </header>
   );
 };

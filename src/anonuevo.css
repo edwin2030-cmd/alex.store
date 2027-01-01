@@ -1,0 +1,157 @@
+/* =====================================================================
+   AÑO NUEVO (se usa solo del 31 dic al 15 ene; ver src/lib/navidad.ts)
+   ===================================================================== */
+
+/* ---------- Confeti cayendo ---------- */
+.confeti-capa {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 45;
+}
+.confeti-pieza {
+  position: absolute;
+  top: -20px;
+  opacity: 0.85;
+  will-change: transform;
+  box-shadow: 0 0 2px rgba(120, 90, 30, 0.35);
+  animation-name: confeti-caer;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+@keyframes confeti-caer {
+  0% { transform: translate3d(0, -20px, 0) rotate(0deg) rotateX(0deg); }
+  50% { transform: translate3d(calc(var(--deriva, 0px) * -0.5), 52vh, 0) rotate(calc(var(--giro) * 0.5)) rotateX(180deg); }
+  100% { transform: translate3d(var(--deriva, 0px), 106vh, 0) rotate(var(--giro)) rotateX(360deg); }
+}
+
+/* ---------- Fuegos artificiales ---------- */
+.fuegos { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.fuego {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.fuego-rayo {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2px;
+  height: 50%;
+  margin-left: -1px;
+  transform-origin: 50% 0;
+}
+.fuego-rayo::before {
+  /* la chispa que sale disparada desde el centro */
+  content: '';
+  position: absolute;
+  left: -1.5px;
+  top: 0;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background: var(--fuego);
+  box-shadow: 0 0 6px 2px var(--fuego);
+  opacity: 0;
+  animation: fuego-chispa 4.2s ease-out infinite;
+  animation-delay: inherit;
+}
+.fuego-rayo::after {
+  /* la estela */
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 2px;
+  height: 100%;
+  background: linear-gradient(to bottom, transparent, var(--fuego));
+  opacity: 0;
+  transform-origin: 50% 0;
+  animation: fuego-estela 4.2s ease-out infinite;
+  animation-delay: inherit;
+}
+@keyframes fuego-chispa {
+  0% { top: 0; transform: scale(0.6); opacity: 0; }
+  4% { opacity: 1; }
+  30% { top: 100%; transform: scale(1); opacity: 1; }
+  45% { top: 112%; transform: scale(0.4); opacity: 0; }
+  100% { top: 112%; opacity: 0; }
+}
+@keyframes fuego-estela {
+  0% { transform: scaleY(0); opacity: 0; }
+  6% { opacity: 0.8; }
+  28% { transform: scaleY(1); opacity: 0.6; }
+  44% { transform: scaleY(1); opacity: 0; }
+  100% { opacity: 0; }
+}
+
+/* ---------- Banner ---------- */
+.ano-numero {
+  background: linear-gradient(100deg, #9A7326 0%, #F7E3A8 28%, #C59A4D 48%, #FFF4D6 62%, #B88A2E 85%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ano-brillo 6s ease-in-out infinite;
+}
+@keyframes ano-brillo {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+.ano-destellos {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, rgba(247, 227, 168, 0.55) 0 1px, transparent 1.6px),
+    radial-gradient(circle, rgba(255, 255, 255, 0.35) 0 1px, transparent 1.6px);
+  background-size: 46px 46px, 73px 73px;
+  background-position: 0 0, 20px 31px;
+  opacity: 0.55;
+}
+
+/* ---------- Guirnalda bajo el encabezado ---------- */
+.guirnalda-ano {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 14px;
+  pointer-events: none;
+  z-index: 41;
+  overflow: hidden;
+}
+.guirnalda-ano-brillo {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #C59A4D 12%, #F7E3A8 50%, #C59A4D 88%, transparent);
+}
+.guirnalda-ano-estrella {
+  position: absolute;
+  top: 1px;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  background: #E6C77A;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  filter: drop-shadow(0 0 3px rgba(230, 199, 122, 0.9));
+  animation: estrella-titila 2.7s ease-in-out infinite;
+}
+.gae-chica { width: 6px; height: 6px; margin-left: -3px; top: 3px; background: #FFF4D6; }
+@keyframes estrella-titila {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.7); }
+}
+@media (max-width: 640px) {
+  .gae-chica { display: none; }
+}
+
+/* ---------- Reducir movimiento ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .confeti-capa { display: none; }
+  .fuego-rayo::before, .fuego-rayo::after, .ano-numero, .guirnalda-ano-estrella { animation: none; }
+  .fuego-rayo::before { opacity: 0.8; top: 100%; }
+}
